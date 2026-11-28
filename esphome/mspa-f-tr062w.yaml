@@ -2,6 +2,7 @@
 # Ověřte zapojení, úrovně, protokol a činnost panelu před skutečným použitím.
 # Řadič aktivně propouští pouze některé rozpoznané rámce panelu.
 # Bez ESP32 a případného hardwarového bypassu nemusí panel fungovat.
+# Diagnostika sběrnice a postup testu z původního panelu jsou v docs/STAV.md.
 
 esphome:
   name: mspa-esp32
@@ -10,32 +11,30 @@ esphome:
     priority: 800
     then:
       - lambda: |-
-          id(mspa_logic)->set_temp_sensor(id(teplota_vody));
-          id(mspa_logic)->set_setpoint_sensor(id(pozadovana_teplota));
-          id(mspa_logic)->set_filter_alert_sensor(id(upozorneni_filtru));
-          id(mspa_logic)->set_f_switch(id(filtrace));
-          id(mspa_logic)->set_h_switch(id(ohrev));
+          id(mspa_logic)->set_temp_sensor(id(water_temperature));
+          id(mspa_logic)->set_setpoint_sensor(id(target_temperature));
+          id(mspa_logic)->set_filter_alert_sensor(id(filter_alert));
+          id(mspa_logic)->set_water_circuit_status_sensor(id(water_circuit_status));
+          id(mspa_logic)->set_filtration_requested_sensor(id(filtration_requested));
+          id(mspa_logic)->set_f_switch(id(filtration));
+          id(mspa_logic)->set_h_switch(id(heating));
           id(mspa_logic)->set_u_switch(id(uvc));
-          id(mspa_logic)->set_b_select(id(bubliny));
+          id(mspa_logic)->set_b_select(id(bubbles));
           id(mspa_logic)->set_lock(false);
 
 esp32:
   board: esp32dev
   framework:
     type: arduino
-    advanced:
-      # Použije obecný ovladač flash a uvolní část instrukční paměti IRAM.
-      flash_chip: generic
-      # Zpřístupní dalších 40 kB IRAM; vyžaduje kompatibilní bootloader.
-      sram1_as_iram: true
 
-# Připnutá verze komponenty z uživatelova repozitáře.
+# Fetch the UART component from GitHub when building in ESPHome.
 external_components:
   - source:
       type: git
       url: https://github.com/tomchovanec/MSPA-ESP32-MitM.git
-      ref: 87eab00a82449af58d8e90c3e5004344c6393f5b
+      ref: main
       path: esphome/components
+    refresh: 1min
     components: [mspa_uart]
 
 mspa_uart:
@@ -44,7 +43,8 @@ mspa_uart:
   uart_kbd: uart_panel
 
 logger:
-  level: INFO
+  # Dočasně zapnuto pro záznam rámců při hledání problému se synchronizací.
+  level: DEBUG
 
 api:
   encryption:
@@ -86,31 +86,69 @@ uart:
     tx_pin: GPIO17
     baud_rate: 9600
     rx_buffer_size: 1024
+    # RX: od jednotky; TX: zprávy odeslané jednotce (panel i ESP).
+    debug:
+      direction: BOTH
+      debug_prefix: "[CONTROLLER] "
+      after: &uart_batch
+        timeout: 15ms
+        bytes: 32
+      # Number each chunk per port so a gap reveals missing log lines.
+      # The standard UART formatter waits 10 ms after each line.
+      sequence: &uart_trace
+        - lambda: |-
+            static uint32_t sequence = 0;
+            char hex[32 * 3];
+            format_hex_pretty_to(hex, bytes);
+            ESP_LOGD("uart_debug", "%s%s %s seq=%lu uptime=%lu ms",
+                     debug_prefix.c_str(),
+                     direction == uart::UART_DIRECTION_RX ? "<<<" : ">>>", hex,
+                     static_cast<unsigned long>(++sequence),
+                     static_cast<unsigned long>(millis()));
   - id: uart_panel
     rx_pin: GPIO14
     tx_pin: GPIO13
     baud_rate: 9600
     rx_buffer_size: 1024
+    # RX: od panelu; TX: zprávy předané panelu z jednotky.
+    debug:
+      direction: BOTH
+      debug_prefix: "[PANEL] "
+      after: *uart_batch
+      sequence: *uart_trace
 
 sensor:
   - platform: template
-    name: Teplota vody
-    id: teplota_vody
+    name: Water Temperature
+    id: water_temperature
     device_class: temperature
     state_class: measurement
     unit_of_measurement: °C
     update_interval: never
 
+  - platform: template
+    name: Water Circuit Status (0x08)
+    id: water_circuit_status
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: never
+
 binary_sensor:
   - platform: template
-    name: Upozornění na filtr
-    id: upozorneni_filtru
+    name: Filter Alert
+    id: filter_alert
     device_class: problem
+
+  - platform: template
+    name: Filtration Requested
+    id: filtration_requested
+    entity_category: diagnostic
+    icon: mdi:water-pump
 
 switch:
   - platform: template
-    name: Filtrace
-    id: filtrace
+    name: Filtration
+    id: filtration
     icon: mdi:filter-variant
     optimistic: false
     restore_mode: DISABLED
@@ -120,8 +158,8 @@ switch:
       - lambda: id(mspa_logic)->control_filtration(false);
 
   - platform: template
-    name: Ohřev
-    id: ohrev
+    name: Heating
+    id: heating
     icon: mdi:fire
     optimistic: false
     restore_mode: DISABLED
@@ -131,7 +169,7 @@ switch:
       - lambda: id(mspa_logic)->control_heating(false);
 
   - platform: template
-    name: UVC
+    name: UV-C
     id: uvc
     icon: mdi:lightbulb-uv
     optimistic: false
@@ -143,30 +181,29 @@ switch:
 
 select:
   - platform: template
-    name: Bubliny
-    id: bubliny
+    name: Bubbles
+    id: bubbles
     icon: mdi:chart-bubble
-    # Hodnoty musí odpovídat interním řetězcům původní komponenty.
-    options: [Arret, Niveau1, Niveau2, Niveau3]
+    # The option index is the UART value: 0 = off, 1 to 3 = level.
+    options: ["Off", "Level 1", "Level 2", "Level 3"]
     optimistic: false
     set_action:
       - lambda: |-
-          uint8_t val = (x == "Niveau1") ? 1 : (x == "Niveau2") ? 2 : (x == "Niveau3") ? 3 : 0;
-          id(mspa_logic)->control_bubbles(val);
+          const auto level = id(bubbles).index_of(x);
+          if (level.has_value())
+            id(mspa_logic)->control_bubbles(static_cast<uint8_t>(*level));
 
 number:
   - platform: template
-    name: Požadovaná teplota
-    id: pozadovana_teplota
+    name: Target Temperature
+    id: target_temperature
     icon: mdi:thermometer
     unit_of_measurement: °C
     mode: box
     min_value: 20
     max_value: 40
-    step: 1
+    # The wire value is twice the temperature (0x4B = 37.5 °C).
+    step: 0.5
     optimistic: false
     set_action:
-      - lambda: |-
-          uint8_t val = static_cast<uint8_t>(x * 2.0f);
-          uint8_t buf[4] = {0xA5, 0x04, val, static_cast<uint8_t>(0xA5 + 0x04 + val)};
-          id(uart_spa).write_array(buf, 4);
+      - lambda: id(mspa_logic)->control_setpoint(x);

@@ -2,13 +2,13 @@
 
 [Konfigurace](../esphome/mspa-f-tr062w.yaml) vychází z původního řadiče a obsahuje čtyři sítě Wi-Fi ze vzoru, ESPHome API, OTA, webové rozhraní a entity vířivky. Používá DHCP; adresa `192.168.1.178` z původního příkladu patří jinému zařízení.
 
-**Konfigurace je experimentální.** Na zeleném vodiči byly pasivně zaznamenány platné stavové rámce a teplota shodná s panelem. Směr druhého vodiče, další funkce a aktivní most ověřené nejsou. Převzatá komponenta není průhledný převodník: ze směru panel → vířivka předává pouze rámce, kterým rozumí a mají platný kontrolní součet. Ostatní může zahodit. Selhání ESP32 může vyřadit panel. Na skutečnou vířivku nepřipojujte konfiguraci před ověřením komunikace, napětí a chování na testovacím prostředí. Ověřte také chování nastavení teploty, filtrace, ohřevu a ochranných funkcí.
+**Konfigurace je experimentální.** Při aktivním testu panel zobrazoval teplotu a ESP32 předával povely panelu řídicí jednotce. Zapojení i synchronizace s HA se stále ověřují. Pro další test je v YAML zapnuté obousměrné logování UART s označením obou portů. [Výsledky a postup testu](STAV.md) Převzatá komponenta není průhledný převodník: ze směru panel → vířivka předává pouze rámce, kterým rozumí a mají platný kontrolní součet. Ostatní může zahodit. Selhání ESP32 může vyřadit panel. Na skutečnou vířivku nepřipojujte konfiguraci před ověřením komunikace, napětí a chování na testovacím prostředí. Ověřte také chování nastavení teploty, filtrace, ohřevu a ochranných funkcí.
 
 Starší verze tohoto YAML posílala při startu vypínací příkazy pro filtraci, ohřev a UVC. Aktuální verze nastavuje u všech tří přepínačů `restore_mode: DISABLED`, aby ESPHome tyto akce při startu samo nevyvolávalo. Zkontrolujte výsledek v logu po restartu s odpojenou vířivkou; uvedená změna nezaručuje další chování původní komponenty ani celého systému.
 
 ## Instalace
 
-Do ESPHome zkopírujte YAML. Komponentu `mspa_uart` si konfigurace stahuje z připnuté verze tohoto veřejného repozitáře. Internet je potřebný při sestavení, ne pro komunikaci s Home Assistantem. Do souboru `secrets.yaml` v ESPHome doplňte vlastní hodnoty:
+Do ESPHome Dashboardu zkopírujte konfiguraci `mspa-f-tr062w.yaml`. ESPHome si při sestavení stáhne komponentu `mspa_uart` z větve `main` tohoto repozitáře. Kontrolu změn provádí po uplynutí jedné minuty od posledního stažení. Po zveřejnění nové verze komponenty spusťte `Install`, aby se nová verze zkompilovala do firmwaru. Do svého `secrets.yaml` vedle YAML doplňte vlastní hodnoty:
 
 ```yaml
 # Použijte své dosavadní klíče Wi-Fi a webového serveru:
@@ -30,4 +30,4 @@ API klíč musí být Base64 zakódovaných 32 náhodných bajtů, heslo hotspot
 
 Piny jsou `GPIO16` RX a `GPIO17` TX na straně vířivky; `GPIO14` RX a `GPIO13` TX na straně panelu. `GPIO` nejsou 5V tolerantní; vhodnost převodníku a úrovně je nutné předem ověřit. Viz [návrh zapojení](wiring/README.md).
 
-Volby bublinek mají hodnoty `Arret`, `Niveau1`, `Niveau2`, `Niveau3`, protože je používá původní C++ komponenta. Nativní rozhraní ESPHome je lokální; nastavení Eedomus ani cloud MSpa konfigurace nevyužívá. Není přidán zámek panelu. To nezaručuje správný průchod všech příkazů.
+Entita `Bubbles` má volby `Off`, `Level 1`, `Level 2` a `Level 3` v pořadí podle hodnot UART. `Target Temperature` má krok 0,5 °C. Obě entity zobrazí požadavek při změně z panelu i z HA. Pro komunikaci s HA není potřeba Eedomus ani cloud MSpa. [Výsledky a stav ověření](STAV.md)

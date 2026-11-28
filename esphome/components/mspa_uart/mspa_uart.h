@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include "esphome.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/number/number.h"
@@ -19,7 +20,7 @@ public:
       : uart_spa_(uart_spa), uart_kbd_(uart_kbd) {}
 
   void setup() override {
-    ESP_LOGI(TAG, "MSPA UART v6.3.2 'State Sync' initialized");
+    ESP_LOGI(TAG, "MSpa F-TR062W UART bridge initialized");
     kbd_idx_ = 0;
     spa_idx_ = 0;
     memset(kbd_buf_, 0, 10);
@@ -31,7 +32,7 @@ public:
     is_blinking_f_ = false;
   }
 
-  // --- CONFIGURATION ---
+  // Entity bindings
   void set_temp_sensor(sensor::Sensor *s) { temp_sensor_ = s; }
   void set_setpoint_sensor(number::Number *s) { setpoint_sensor_ = s; }
   void set_f_switch(switch_::Switch *s) { f_switch_ = s; }
@@ -42,7 +43,16 @@ public:
     filter_alert_sensor_ = s;
   }
 
-  // --- ACTIONS PAR CIBLES ---
+  void set_water_circuit_status_sensor(sensor::Sensor *s) {
+    water_circuit_status_sensor_ = s;
+  }
+  void set_filtration_requested_sensor(binary_sensor::BinarySensor *s) {
+    filtration_requested_sensor_ = s;
+  }
+
+  // F-TR062W captures confirm panel requests 0x02 for filtration and
+  // 0x03 for bubbles. See docs/STAV.md for frame directions and evidence.
+  // Home Assistant commands
   void control_filtration(bool active) {
     target_f_ = active;
     retry_f_ = 3;
@@ -56,17 +66,29 @@ public:
   void control_uvc(bool active) {
     target_u_ = active;
     retry_u_ = 3;
-    inject_cmd(0x19, active ? 0x01 : 0x00);
+    inject_cmd(UVC_COMMAND, active ? 0x01 : 0x00);
   }
   void control_bubbles(uint8_t level) {
+    if (level > 3)
+      return;
     target_b_ = level;
     retry_b_ = 3;
     inject_cmd(0x03, level);
+    publish_bubble_level(level);
+  }
+  void control_setpoint(float temperature) {
+    if (!valid_setpoint(temperature))
+      return;
+    const auto value = static_cast<uint8_t>(std::lround(temperature * 2.0f));
+    inject_cmd(0x04, value);
+    publish_setpoint(value / 2.0f);
   }
   void set_lock(bool mode) { lock_ = mode; }
   void inject_cmd(uint8_t id, uint8_t val) {
     uint8_t b[4] = {0xA5, id, val, (uint8_t)(0xA5 + id + val)};
     uart_spa_->write_array(b, 4);
+    if (id == 0x02)
+      publish_filtration_request(val);
     ESP_LOGI(TAG, "UI Pulse Sent: ID=0x%02X VAL=0x%02X", id, val);
   }
 
@@ -86,8 +108,7 @@ public:
     }
 
     uint32_t now = millis();
-    // MIROIR STABLE (Silk Filter)
-    // MIROIR STABLE (Silk Filter) - Hybride (Icone 1A + Relais 08)
+    // Filter feedback combines the 0x1A indicator with the 0x08 pump status.
     bool f_active =
         (last_on_f_ > 0 && (now - last_on_f_ < 1500)) && physical_f_on_;
     if (f_active != real_f_) {
@@ -100,7 +121,7 @@ public:
     update_silk(now, last_on_h_, real_h_, target_h_, retry_h_, h_switch_);
     update_silk(now, last_on_u_, real_u_, target_u_, retry_u_, u_switch_);
 
-    // DETECTION ALERTE FILTRE (Déclenche si clignote ET pompe physique OFF)
+    // A blinking indicator with the pump off reports a filter alert.
     if (filter_alert_sensor_) {
       bool alert = (is_blinking_f_ && !physical_f_on_);
       if (alert != last_alert_val_) {
@@ -116,6 +137,9 @@ public:
   }
 
 protected:
+  // UV-C request captured on the F-TR062W panel.
+  static constexpr uint8_t UVC_COMMAND = 0x15;
+
   uart::UARTComponent *uart_spa_;
   uart::UARTComponent *uart_kbd_;
 
@@ -124,10 +148,11 @@ protected:
   switch_::Switch *f_switch_{nullptr}, *h_switch_{nullptr}, *u_switch_{nullptr};
   select::Select *b_select_{nullptr};
   binary_sensor::BinarySensor *filter_alert_sensor_{nullptr};
+  sensor::Sensor *water_circuit_status_sensor_{nullptr};
+  binary_sensor::BinarySensor *filtration_requested_sensor_{nullptr};
 
   bool real_f_{false}, real_h_{false}, real_u_{false}, physical_f_on_{false};
   bool lock_{false};
-  uint8_t real_b_{0};
 
   bool target_f_{false}, target_h_{false}, target_u_{false};
   uint8_t target_b_{0};
@@ -136,7 +161,7 @@ protected:
   uint32_t last_watchdog_{0};
   uint32_t last_on_f_{0}, last_on_h_{0}, last_on_u_{0}, last_on_b_{0};
 
-  // Alerte Filtre
+  // Filter alert state
   uint32_t last_handle_1A_{0};
   uint32_t blink_start_f_{0};
   bool is_blinking_f_{false};
@@ -161,24 +186,19 @@ protected:
           for (int i = 0; i < len - 1; i++)
             sum += buf[i];
           if (sum == buf[len - 1]) {
-            if (!from_spa) {
-              // FIREWALL: Bloque si locké, sauf le 0D (Ping)
-              if (!lock_ || buf[1] == 0x0D) {
-                uart_spa_->write_array(buf, len);
-              }
+            if (from_spa) {
+              handle_controller_frame(buf[1], buf[2], len == 5 ? buf[3] : 0);
+            } else if (!lock_ || buf[1] == 0x0D) {
+              uart_spa_->write_array(buf, len);
+              handle_panel_request(buf[1], buf[2]);
             }
-            handle_frame(buf[1], buf[2], (len == 5 ? buf[3] : 0), true,
-                         from_spa);
           }
           idx = 0;
         }
       } else if (buf[0] == 0x00 && idx == 5) {
         uint8_t sum = (uint8_t)(buf[1] + buf[2] + buf[3] - 0x11);
-        if (sum == buf[4]) {
-          if (!from_spa && !lock_) {
-            uart_spa_->write_array(buf, 5);
-          }
-          handle_frame(buf[1], buf[2], buf[3], false, from_spa);
+        if (sum == buf[4] && !from_spa && !lock_) {
+          uart_spa_->write_array(buf, 5);
         }
         idx = 0;
       }
@@ -187,66 +207,91 @@ protected:
       idx = 0;
   }
 
-  void handle_frame(uint8_t id, uint8_t d1, uint8_t d2, bool is_a5,
-                    bool from_spa) {
-    if (from_spa && is_a5) {
-      uint32_t now = millis();
-      if (id == 0x1A) {
-        bool f_on = (d1 & 0x01);
-        if (f_on) {
-          if (!last_f_on_) { // Transition 0 -> 1 (Edge detection)
-            uint32_t dt = now - last_on_f_;
-            if (dt > 400 && dt < 1500) {
-              if (!is_blinking_f_) {
-                is_blinking_f_ = true;
-                blink_start_f_ = now;
-              }
-            } else {
-              is_blinking_f_ = false;
-              blink_start_f_ = 0;
+  void handle_panel_request(uint8_t id, uint8_t value) {
+    // The panel's latest valid request supersedes pending HA bubble retries.
+    if (id == 0x03 && value <= 3) {
+      retry_b_ = 0;
+      publish_bubble_level(value);
+    } else if (id == 0x04) {
+      publish_setpoint(value / 2.0f);
+    } else if (id == 0x02) {
+      publish_filtration_request(value);
+    }
+  }
+
+  void publish_filtration_request(uint8_t value) {
+    // This is the last explicit request sent on the wire, not pump feedback.
+    if (!filtration_requested_sensor_ || value > 1)
+      return;
+    const bool requested = value == 1;
+    if (!filtration_requested_sensor_->has_state() ||
+        filtration_requested_sensor_->state != requested)
+      filtration_requested_sensor_->publish_state(requested);
+  }
+
+  void publish_bubble_level(uint8_t level) {
+    // The YAML select has options in wire-protocol order.
+    if (b_select_ && b_select_->active_index() != static_cast<size_t>(level))
+      b_select_->publish_state(static_cast<size_t>(level));
+  }
+
+  bool valid_setpoint(float temperature) const {
+    return setpoint_sensor_ && temperature >= setpoint_sensor_->traits.get_min_value() &&
+           temperature <= setpoint_sensor_->traits.get_max_value();
+  }
+
+  void publish_setpoint(float temperature) {
+    if (valid_setpoint(temperature) &&
+        (!setpoint_sensor_->has_state() || setpoint_sensor_->state != temperature))
+      setpoint_sensor_->publish_state(temperature);
+  }
+
+  void handle_controller_frame(uint8_t id, uint8_t d1, uint8_t d2) {
+    uint32_t now = millis();
+    if (id == 0x1A) {
+      bool f_on = (d1 & 0x01);
+      if (f_on) {
+        if (!last_f_on_) { // Rising edge
+          uint32_t dt = now - last_on_f_;
+          if (dt > 400 && dt < 1500) {
+            if (!is_blinking_f_) {
+              is_blinking_f_ = true;
+              blink_start_f_ = now;
             }
-          }
-          last_on_f_ = now;
-        } else {
-          if (now - last_on_f_ > 1500) {
+          } else {
             is_blinking_f_ = false;
             blink_start_f_ = 0;
           }
         }
-        last_f_on_ = f_on;
-        if (d1 & 0x02)
-          last_on_h_ = now;
-        if (d1 & 0x04)
-          last_on_u_ = now;
-        last_handle_1A_ = now;
-      } else if (id == 0x08) {
-        physical_f_on_ = (d1 & 0x01);
-      } else if (id == 0x1B) {
-        // ID 1B : Retour Consigne et Bulles
-        if (d1 != real_b_) {
-          real_b_ = d1;
-          target_b_ = d1;
-          retry_b_ = 0;
-          if (b_select_)
-            b_select_->publish_state(d1 == 1   ? "Niveau1"
-                                     : d1 == 2 ? "Niveau2"
-                                     : d1 == 3 ? "Niveau3"
-                                               : "Arret");
+        last_on_f_ = now;
+      } else {
+        if (now - last_on_f_ > 1500) {
+          is_blinking_f_ = false;
+          blink_start_f_ = 0;
         }
-        // Feedback Consigne (Strict Offset 30)
-        if (setpoint_sensor_) {
-          float val = (int8_t)d2 + 30.0f;
-          if (val >= 20.0f && val <= 42.0f) {
-            if (setpoint_sensor_->state != val)
-              setpoint_sensor_->publish_state(val);
-          } else {
-            ESP_LOGW(TAG, "Consigne Bus Incohérente ignorée: %0.1f (D2=%d)",
-                     val, d2);
-          }
-        }
-      } else if (id == 0x06 && temp_sensor_) {
-        temp_sensor_->publish_state(d1 / 2.0f);
       }
+      last_f_on_ = f_on;
+      if (d1 & 0x02)
+        last_on_h_ = now;
+      if (d1 & 0x04)
+        last_on_u_ = now;
+      last_handle_1A_ = now;
+    } else if (id == 0x08) {
+      physical_f_on_ = (d1 & 0x01);
+      // 0x00 is also reported at idle; retain the raw byte for diagnosis.
+      if (water_circuit_status_sensor_ &&
+          (!water_circuit_status_sensor_->has_state() ||
+           water_circuit_status_sensor_->state != d1))
+        water_circuit_status_sensor_->publish_state(d1);
+    } else if (id == 0x1B) {
+      // Legacy feedback can confirm the requested level or report the actual one.
+      if (d1 <= 3 && (retry_b_ == 0 || d1 == target_b_)) {
+        retry_b_ = 0;
+        publish_bubble_level(d1);
+      }
+      publish_setpoint(static_cast<int8_t>(d2) + 30.0f);
+    } else if (id == 0x06 && temp_sensor_) {
+      temp_sensor_->publish_state(d1 / 2.0f);
     }
   }
 
@@ -265,17 +310,10 @@ protected:
   void run_watchdog() {
     check_target(target_f_, real_f_, retry_f_, 0x02, f_switch_);
     check_target(target_h_, real_h_, retry_h_, 0x01, h_switch_);
-    check_target(target_u_, real_u_, retry_u_, 0x19, u_switch_);
-    if (target_b_ != real_b_ && retry_b_ > 0) {
+    check_target(target_u_, real_u_, retry_u_, UVC_COMMAND, u_switch_);
+    if (retry_b_ > 0) {
       retry_b_--;
       inject_cmd(0x03, target_b_);
-    } else if (retry_b_ == 0) {
-      if (target_b_ != real_b_ && b_select_)
-        b_select_->publish_state(real_b_ == 1   ? "Niveau1"
-                                 : real_b_ == 2 ? "Niveau2"
-                                 : real_b_ == 3 ? "Niveau3"
-                                                : "Arret");
-      target_b_ = real_b_;
     }
   }
 
