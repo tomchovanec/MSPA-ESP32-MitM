@@ -44,4 +44,18 @@ S fyzicky odpojenou řídicí jednotkou lze přes `bench_panel_uart` poslat test
 
 Entita `F0 Temperature Fault (Inferred)` vyhodnocuje platné teplotní rámce `0x06` z řídicí jednotky. Při hodnotě nad 50 °C hlásí F0 a po návratu do rozsahu se stav vymaže. Samostatný panel zobrazil při `A5:06:64:0F` 50,0 °C, při `A5:06:65:10` F0 a při návratu na `A5:06:28:D3` opět 20,0 °C. Návod uvádí také teplotu pod 0 °C a závadu snímače. Jejich přesný zápis na UART zatím není ověřený. [Návod MSpa, strana 16](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16)
 
-S fyzicky odpojenou řídicí jednotkou lze použít stávající `bench_panel_uart` i pro zkoušku F0 na displeji a v Home Assistantu. Testovací rámce `0x06` dočasně aktualizují pouze diagnostiku F0 v ESPHome. Ukončení přes `bench_panel_stop` obnoví poslední skutečný stav nebo stav bez údaje, pokud jednotka žádnou teplotu neposlala.
+S fyzicky odpojenou řídicí jednotkou lze použít stávající `bench_panel_uart` i pro zkoušku F0 na displeji a v Home Assistantu. ESPHome při testovacím rámci `0x06` dočasně vyhodnotí F0 z testovací hodnoty. Ukončení přes `bench_panel_stop` obnoví poslední skutečný stav nebo stav bez údaje, pokud jednotka žádnou teplotu neposlala.
+
+## Stav komunikace UART
+
+Entita `Controller UART Status` je dostupná v ESPHome i Home Assistantu. Po startu čeká až pět sekund na první platnou teplotu. Pak rozlišuje tyto případy.
+
+| Stav entity | Příjem z řídicí jednotky |
+| --- | --- |
+| `Receiving temperature` | V posledních pěti sekundách přišel platný teplotní rámec `0x06`. |
+| `Temperature frames missing` | Platné rámce `A5` dál přicházejí, ale teplotní `0x06` chybí alespoň pět sekund. |
+| `No valid controller frames` | Alespoň pět sekund nepřišel žádný platný rámec `A5`. |
+
+Pět sekund je časový limit diagnostiky ESPHome. Při úplném přerušení odpovědí zobrazil testovaný panel `---`. Významy `888` a `EEP` jsou v návodu uvedeny společně s `---`. Jejich rozlišení na UART zůstává neověřené. [Návod MSpa, strana 16](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16)
+
+Při zkoušce přes `bench_panel_uart` vychází entita z rámců skutečně poslaných na izolovaný panel a přidá ke stavu označení `(test)`. Po ukončení zkoušky opět ukazuje příjem z řídicí jednotky.

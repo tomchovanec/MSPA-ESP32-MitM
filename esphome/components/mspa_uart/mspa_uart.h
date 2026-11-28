@@ -1,6 +1,7 @@
 #pragma once
 #include <cmath>
 #include <optional>
+#include <string>
 #include <vector>
 #include "esphome.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
@@ -28,6 +29,7 @@ public:
     memset(kbd_buf_, 0, 10);
     memset(spa_buf_, 0, 10);
     last_watchdog_ = millis();
+    controller_telemetry_.start(last_watchdog_);
     last_on_f_ = last_on_h_ = last_on_u_ = last_on_b_ = 0;
     real_f_ = real_h_ = real_u_ = false;
     blink_start_f_ = 0;
@@ -56,6 +58,14 @@ public:
   }
   void set_temperature_fault_sensor(binary_sensor::BinarySensor *s) {
     temperature_fault_sensor_ = s;
+  }
+
+  std::string controller_uart_status() {
+    const uint32_t now = millis();
+    const char *status = controller_telemetry_.status(now);
+    if (panel_test_active_)
+      return std::string(panel_test_telemetry_.status(now)) + " (test)";
+    return status;
   }
 
   void replay_flow_sample(bool request_filter, int32_t circuit_status) {
@@ -120,11 +130,13 @@ public:
 
     if (!panel_test_active_) {
       panel_test_active_ = true;
+      panel_test_telemetry_.start(millis());
       kbd_idx_ = 0;
       retry_f_ = retry_h_ = retry_u_ = retry_b_ = 0;
       set_timeout("panel_test", DIAGNOSTIC_TIMEOUT_MS, [this]() { stop_panel_test(); });
     }
     uart_kbd_->write_array(bytes, frame.size());
+    panel_test_telemetry_.record(bytes[1], millis());
     if (bytes[1] == 0x06)
       update_temperature_fault(bytes[2], true);
     char hex[sizeof(bytes) * 3];
@@ -245,7 +257,46 @@ protected:
   static constexpr uint32_t FLOW_STATUS_MAX_GAP_MS = 2500;
   static constexpr uint32_t DIAGNOSTIC_QUIET_MS = 3000;
   static constexpr uint32_t DIAGNOSTIC_TIMEOUT_MS = 120000;
+  static constexpr uint32_t CONTROLLER_TELEMETRY_TIMEOUT_MS = 5000;
   static constexpr uint8_t MAX_WATER_TEMPERATURE_RAW = 50 * 2;
+
+  struct ControllerTelemetry {
+    std::optional<uint32_t> startup;
+    std::optional<uint32_t> last_frame;
+    std::optional<uint32_t> last_temperature;
+
+    void start(uint32_t now) {
+      startup = now;
+      last_frame.reset();
+      last_temperature.reset();
+    }
+
+    void record(uint8_t command, uint32_t now) {
+      last_frame = now;
+      if (command == 0x06) {
+        last_temperature = now;
+        startup.reset();
+      }
+    }
+
+    const char *status(uint32_t now) {
+      expire(startup, now);
+      expire(last_frame, now);
+      expire(last_temperature, now);
+      if (last_temperature.has_value())
+        return "Receiving temperature";
+      if (startup.has_value())
+        return "Waiting for temperature";
+      if (last_frame.has_value())
+        return "Temperature frames missing";
+      return "No valid controller frames";
+    }
+
+    static void expire(std::optional<uint32_t> &timestamp, uint32_t now) {
+      if (timestamp.has_value() && now - *timestamp >= CONTROLLER_TELEMETRY_TIMEOUT_MS)
+        timestamp.reset();
+    }
+  };
 
   struct FlowState {
     bool requested{false};
@@ -280,6 +331,8 @@ protected:
 
   FlowState flow_;
   std::optional<FlowState> replay_flow_;
+  ControllerTelemetry controller_telemetry_;
+  ControllerTelemetry panel_test_telemetry_;
   uint32_t last_controller_rx_{0};
   bool panel_test_active_{false};
 
@@ -454,6 +507,7 @@ protected:
 
   void handle_controller_frame(uint8_t id, uint8_t d1, uint8_t d2) {
     uint32_t now = millis();
+    controller_telemetry_.record(id, now);
     if (id == 0x1A) {
       bool f_on = (d1 & 0x01);
       if (f_on) {

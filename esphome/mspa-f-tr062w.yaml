@@ -154,6 +154,18 @@ sensor:
     accuracy_decimals: 0
     update_interval: never
 
+text_sensor:
+  - platform: template
+    name: Controller UART Status
+    id: controller_uart_status
+    entity_category: diagnostic
+    update_interval: 1s
+    lambda: |-
+      const auto status = id(mspa_logic)->controller_uart_status();
+      if (id(controller_uart_status).has_state() && id(controller_uart_status).state == status)
+        return {};
+      return status;
+
 binary_sensor:
   - platform: template
     name: Filter Alert
