@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <optional>
 #include "esphome.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/number/number.h"
@@ -48,6 +49,9 @@ public:
   }
   void set_filtration_requested_sensor(binary_sensor::BinarySensor *s) {
     filtration_requested_sensor_ = s;
+  }
+  void set_flow_fault_sensor(binary_sensor::BinarySensor *s) {
+    flow_fault_sensor_ = s;
   }
 
   // F-TR062W captures confirm panel requests 0x02 for filtration and
@@ -139,6 +143,8 @@ public:
 protected:
   // UV-C request captured on the F-TR062W panel.
   static constexpr uint8_t UVC_COMMAND = 0x15;
+  static constexpr uint32_t FLOW_START_TIMEOUT_MS = 5000;
+  static constexpr uint32_t FLOW_STATUS_MAX_GAP_MS = 2500;
 
   uart::UARTComponent *uart_spa_;
   uart::UARTComponent *uart_kbd_;
@@ -150,6 +156,12 @@ protected:
   binary_sensor::BinarySensor *filter_alert_sensor_{nullptr};
   sensor::Sensor *water_circuit_status_sensor_{nullptr};
   binary_sensor::BinarySensor *filtration_requested_sensor_{nullptr};
+  binary_sensor::BinarySensor *flow_fault_sensor_{nullptr};
+
+  bool filtration_requested_{false};
+  bool flow_confirmed_{false};
+  uint32_t last_flow_status_{0};
+  std::optional<uint32_t> flow_zero_since_;
 
   bool real_f_{false}, real_h_{false}, real_u_{false}, physical_f_on_{false};
   bool lock_{false};
@@ -221,12 +233,49 @@ protected:
 
   void publish_filtration_request(uint8_t value) {
     // This is the last explicit request sent on the wire, not pump feedback.
-    if (!filtration_requested_sensor_ || value > 1)
+    if (value > 1)
       return;
     const bool requested = value == 1;
-    if (!filtration_requested_sensor_->has_state() ||
-        filtration_requested_sensor_->state != requested)
+    if (requested != filtration_requested_) {
+      filtration_requested_ = requested;
+      flow_confirmed_ = false;
+      flow_zero_since_.reset();
+    }
+    if (filtration_requested_sensor_ &&
+        (!filtration_requested_sensor_->has_state() ||
+         filtration_requested_sensor_->state != requested))
       filtration_requested_sensor_->publish_state(requested);
+  }
+
+  void update_flow_fault(uint8_t status, uint32_t now) {
+    if (!flow_fault_sensor_)
+      return;
+
+    // The isolated F-TR062W panel showed F1 on startup with repeating 0x00.
+    // Status 0x03 confirmed circulation and kept the panel in filtration mode.
+    const bool gap = now - last_flow_status_ > FLOW_STATUS_MAX_GAP_MS;
+    last_flow_status_ = now;
+    if (status == 0x03) {
+      flow_confirmed_ = true;
+      flow_zero_since_.reset();
+      if (!flow_fault_sensor_->has_state() || flow_fault_sensor_->state)
+        flow_fault_sensor_->publish_state(false);
+      return;
+    }
+
+    if (!flow_fault_sensor_->has_state())
+      flow_fault_sensor_->publish_state(false);
+    if (!filtration_requested_ || flow_confirmed_ || status != 0x00) {
+      flow_zero_since_.reset();
+      return;
+    }
+
+    if (gap || !flow_zero_since_.has_value())
+      flow_zero_since_ = now;
+    if (!flow_fault_sensor_->state && now - *flow_zero_since_ >= FLOW_START_TIMEOUT_MS) {
+      flow_fault_sensor_->publish_state(true);
+      ESP_LOGW(TAG, "F1 inferred: water circuit did not confirm filtration startup");
+    }
   }
 
   void publish_bubble_level(uint8_t level) {
@@ -278,6 +327,7 @@ protected:
       last_handle_1A_ = now;
     } else if (id == 0x08) {
       physical_f_on_ = (d1 & 0x01);
+      update_flow_fault(d1, now);
       // 0x00 is also reported at idle; retain the raw byte for diagnosis.
       if (water_circuit_status_sensor_ &&
           (!water_circuit_status_sensor_->has_state() ||

@@ -31,3 +31,7 @@ API klíč musí být Base64 zakódovaných 32 náhodných bajtů, heslo hotspot
 Piny jsou `GPIO16` RX a `GPIO17` TX na straně vířivky; `GPIO14` RX a `GPIO13` TX na straně panelu. `GPIO` nejsou 5V tolerantní; vhodnost převodníku a úrovně je nutné předem ověřit. Viz [návrh zapojení](wiring/README.md).
 
 Entita `Bubbles` má volby `Off`, `Level 1`, `Level 2` a `Level 3` v pořadí podle hodnot UART. `Target Temperature` má krok 0,5 °C. Obě entity zobrazí požadavek při změně z panelu i z HA. Pro komunikaci s HA není potřeba Eedomus ani cloud MSpa. [Výsledky a stav ověření](STAV.md)
+
+## Diagnostika F1
+
+Entita `F1 Flow Fault (Inferred)` je dostupná ve webovém rozhraní ESPHome a v Home Assistantu. Po žádosti o filtraci vyhodnotí souvislou sérii stavů `0x08=00` trvající alespoň pět sekund. Stav hlásí odvozenou F1 ověřenou na samostatném panelu. Po detekci se uchová do potvrzení chodu stavem `0x08=03` nebo do restartu ESP32. Výpadek komunikace sám entitu neaktivuje. Pro aktualizaci z dřívější verze nahrajte i nový YAML, který tuto entitu registruje.

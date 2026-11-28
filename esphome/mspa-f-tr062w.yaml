@@ -16,6 +16,7 @@ esphome:
           id(mspa_logic)->set_filter_alert_sensor(id(filter_alert));
           id(mspa_logic)->set_water_circuit_status_sensor(id(water_circuit_status));
           id(mspa_logic)->set_filtration_requested_sensor(id(filtration_requested));
+          id(mspa_logic)->set_flow_fault_sensor(id(flow_fault));
           id(mspa_logic)->set_f_switch(id(filtration));
           id(mspa_logic)->set_h_switch(id(heating));
           id(mspa_logic)->set_u_switch(id(uvc));
@@ -138,6 +139,12 @@ binary_sensor:
     name: Filter Alert
     id: filter_alert
     device_class: problem
+
+  - platform: template
+    name: F1 Flow Fault (Inferred)
+    id: flow_fault
+    device_class: problem
+    entity_category: diagnostic
 
   - platform: template
     name: Filtration Requested
