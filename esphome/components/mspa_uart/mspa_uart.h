@@ -54,6 +54,9 @@ public:
   void set_flow_fault_sensor(binary_sensor::BinarySensor *s) {
     flow_fault_sensor_ = s;
   }
+  void set_temperature_fault_sensor(binary_sensor::BinarySensor *s) {
+    temperature_fault_sensor_ = s;
+  }
 
   void replay_flow_sample(bool request_filter, int32_t circuit_status) {
     if (!flow_fault_sensor_ || (circuit_status != 0 && circuit_status != 3))
@@ -122,6 +125,8 @@ public:
       set_timeout("panel_test", DIAGNOSTIC_TIMEOUT_MS, [this]() { stop_panel_test(); });
     }
     uart_kbd_->write_array(bytes, frame.size());
+    if (bytes[1] == 0x06)
+      update_temperature_fault(bytes[2], true);
     char hex[sizeof(bytes) * 3];
     format_hex_pretty_to(hex, bytes, frame.size());
     ESP_LOGD(TAG, "Panel test TX: %s", hex);
@@ -132,6 +137,7 @@ public:
       return;
     cancel_timeout("panel_test");
     panel_test_active_ = false;
+    publish_temperature_fault(temperature_fault_);
     ESP_LOGI(TAG, "Panel test ended; normal UART forwarding restored");
   }
 
@@ -239,6 +245,7 @@ protected:
   static constexpr uint32_t FLOW_STATUS_MAX_GAP_MS = 2500;
   static constexpr uint32_t DIAGNOSTIC_QUIET_MS = 3000;
   static constexpr uint32_t DIAGNOSTIC_TIMEOUT_MS = 120000;
+  static constexpr uint8_t MAX_WATER_TEMPERATURE_RAW = 50 * 2;
 
   struct FlowState {
     bool requested{false};
@@ -268,6 +275,8 @@ protected:
   sensor::Sensor *water_circuit_status_sensor_{nullptr};
   binary_sensor::BinarySensor *filtration_requested_sensor_{nullptr};
   binary_sensor::BinarySensor *flow_fault_sensor_{nullptr};
+  binary_sensor::BinarySensor *temperature_fault_sensor_{nullptr};
+  std::optional<bool> temperature_fault_;
 
   FlowState flow_;
   std::optional<FlowState> replay_flow_;
@@ -375,6 +384,26 @@ protected:
     }
   }
 
+  void publish_temperature_fault(std::optional<bool> fault) {
+    if (!temperature_fault_sensor_)
+      return;
+    if (!fault.has_value()) {
+      if (temperature_fault_sensor_->has_state())
+        temperature_fault_sensor_->invalidate_state();
+    } else if (!temperature_fault_sensor_->has_state() ||
+               temperature_fault_sensor_->state != *fault) {
+      temperature_fault_sensor_->publish_state(*fault);
+    }
+  }
+
+  void update_temperature_fault(uint8_t raw, bool panel_test = false) {
+    // The F-TR062W panel showed 50.0 C for 0x64 and F0 for 0x65.
+    const bool fault = raw > MAX_WATER_TEMPERATURE_RAW;
+    if (!panel_test)
+      temperature_fault_ = fault;
+    publish_temperature_fault(fault);
+  }
+
   void update_flow_fault(FlowState &flow, uint8_t status, uint32_t now,
                          bool replay = false) {
     if (!flow_fault_sensor_)
@@ -468,8 +497,10 @@ protected:
         publish_bubble_level(d1);
       }
       publish_setpoint(static_cast<int8_t>(d2) + 30.0f);
-    } else if (id == 0x06 && temp_sensor_) {
-      temp_sensor_->publish_state(d1 / 2.0f);
+    } else if (id == 0x06) {
+      if (temp_sensor_)
+        temp_sensor_->publish_state(d1 / 2.0f);
+      update_temperature_fault(d1);
     }
   }
 

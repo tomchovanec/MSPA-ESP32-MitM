@@ -39,3 +39,9 @@ Entita `F1 Flow Fault (Inferred)` je dostupná ve webovém rozhraní ESPHome a v
 Pro funkční zkoušku s fyzicky odpojenou řídicí jednotkou zavolejte `f1_replay_sample` s `request_filter: true` a `circuit_status: 0` zhruba jednou za sekundu. Simulovaný rámec se zpracuje v odděleném diagnostickém stavu a změní zobrazení entity F1, pokud je podmínka splněná. Rámce zůstávají v paměti ESP32. Simulaci ukončí akce `f1_replay_stop`, příjem skutečného bajtu z jednotky nebo uplynutí 120 sekund. Akce odmítne zahájit zkoušku při aktuálním provozu na straně jednotky.
 
 S fyzicky odpojenou řídicí jednotkou lze přes `bench_panel_uart` poslat testovací rámec přímo na původní displej. Parametr `frame` je pole bajtů včetně kontrolního součtu. Například `[165, 6, 40, 211]` odpovídá `A5:06:28:D3` a teplotě 20,0 °C. Přenos povelů k řídicí jednotce se během testu pozastaví. Obnoví ho akce `bench_panel_stop`, příjem skutečného bajtu z jednotky nebo uplynutí 120 sekund od prvního testovacího rámce.
+
+## Diagnostika F0
+
+Entita `F0 Temperature Fault (Inferred)` vyhodnocuje platné teplotní rámce `0x06` z řídicí jednotky. Při hodnotě nad 50 °C hlásí F0 a po návratu do rozsahu se stav vymaže. Samostatný panel zobrazil při `A5:06:64:0F` 50,0 °C, při `A5:06:65:10` F0 a při návratu na `A5:06:28:D3` opět 20,0 °C. Návod uvádí také teplotu pod 0 °C a závadu snímače. Jejich přesný zápis na UART zatím není ověřený. [Návod MSpa, strana 16](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16)
+
+S fyzicky odpojenou řídicí jednotkou lze použít stávající `bench_panel_uart` i pro zkoušku F0 na displeji a v Home Assistantu. Testovací rámce `0x06` dočasně aktualizují pouze diagnostiku F0 v ESPHome. Ukončení přes `bench_panel_stop` obnoví poslední skutečný stav nebo stav bez údaje, pokud jednotka žádnou teplotu neposlala.
