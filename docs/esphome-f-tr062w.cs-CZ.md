@@ -35,3 +35,7 @@ Entita `Bubbles` má volby `Off`, `Level 1`, `Level 2` a `Level 3` v pořadí po
 ## Diagnostika F1
 
 Entita `F1 Flow Fault (Inferred)` je dostupná ve webovém rozhraní ESPHome a v Home Assistantu. Po žádosti o filtraci vyhodnotí souvislou sérii stavů `0x08=00` trvající alespoň pět sekund. Stav hlásí odvozenou F1 ověřenou na samostatném panelu. Po detekci se uchová do potvrzení chodu stavem `0x08=03` nebo do restartu ESP32. Výpadek komunikace sám entitu neaktivuje. Pro aktualizaci z dřívější verze nahrajte i nový YAML, který tuto entitu registruje.
+
+Pro funkční zkoušku s fyzicky odpojenou řídicí jednotkou zavolejte `f1_replay_sample` s `request_filter: true` a `circuit_status: 0` zhruba jednou za sekundu. Simulovaný rámec se zpracuje v odděleném diagnostickém stavu a změní zobrazení entity F1, pokud je podmínka splněná. Rámce zůstávají v paměti ESP32. Simulaci ukončí akce `f1_replay_stop`, příjem skutečného bajtu z jednotky nebo uplynutí 120 sekund. Akce odmítne zahájit zkoušku při aktuálním provozu na straně jednotky.
+
+S fyzicky odpojenou řídicí jednotkou lze přes `bench_panel_uart` poslat testovací rámec přímo na původní displej. Parametr `frame` je pole bajtů včetně kontrolního součtu. Například `[165, 6, 40, 211]` odpovídá `A5:06:28:D3` a teplotě 20,0 °C. Přenos povelů k řídicí jednotce se během testu pozastaví. Obnoví ho akce `bench_panel_stop`, příjem skutečného bajtu z jednotky nebo uplynutí 120 sekund od prvního testovacího rámce.

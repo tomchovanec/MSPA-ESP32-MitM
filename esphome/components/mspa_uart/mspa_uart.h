@@ -1,6 +1,7 @@
 #pragma once
 #include <cmath>
 #include <optional>
+#include <vector>
 #include "esphome.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/number/number.h"
@@ -54,26 +55,112 @@ public:
     flow_fault_sensor_ = s;
   }
 
+  void replay_flow_sample(bool request_filter, int32_t circuit_status) {
+    if (!flow_fault_sensor_ || (circuit_status != 0 && circuit_status != 3))
+      return;
+    if (controller_has_traffic()) {
+      stop_flow_replay();
+      ESP_LOGW(TAG, "F1 replay rejected: controller UART has traffic");
+      return;
+    }
+
+    if (!replay_flow_) {
+      replay_flow_.emplace();
+      set_timeout("flow_replay", DIAGNOSTIC_TIMEOUT_MS, [this]() { stop_flow_replay(); });
+    }
+    replay_flow_->set_request(request_filter);
+    const auto status = static_cast<uint8_t>(circuit_status);
+    const uint8_t frame[]{0xA5, 0x08, status, static_cast<uint8_t>(0xAD + status)};
+    uint8_t buffer[10]{};
+    uint8_t index = 0;
+    for (uint8_t byte : frame)
+      process_machine(byte, buffer, index, true, &*replay_flow_);
+    ESP_LOGD(TAG, "F1 replay: filtration=%s A5:08:%02X:%02X",
+             request_filter ? "on" : "off", status, frame[3]);
+  }
+
+  void stop_flow_replay() {
+    if (!replay_flow_)
+      return;
+    cancel_timeout("flow_replay");
+    replay_flow_.reset();
+    publish_flow_state(flow_);
+    ESP_LOGI(TAG, "F1 replay ended; controller diagnostics restored");
+  }
+
+  void write_panel_test_frame(const std::vector<int32_t> &frame) {
+    if (frame.size() < 4 || frame.size() > 5 || frame[0] != 0xA5 ||
+        frame.size() != (frame[1] == 0x1B ? 5u : 4u)) {
+      ESP_LOGW(TAG, "Panel test rejected: invalid frame header or length");
+      return;
+    }
+    uint8_t bytes[5];
+    uint8_t checksum = 0;
+    for (size_t i = 0; i < frame.size(); ++i) {
+      if (frame[i] < 0 || frame[i] > 255) {
+        ESP_LOGW(TAG, "Panel test rejected: byte outside 0..255");
+        return;
+      }
+      bytes[i] = static_cast<uint8_t>(frame[i]);
+      if (i + 1 < frame.size())
+        checksum += bytes[i];
+    }
+    if (checksum != bytes[frame.size() - 1]) {
+      ESP_LOGW(TAG, "Panel test rejected: invalid frame checksum");
+      return;
+    }
+    if (controller_has_traffic()) {
+      stop_panel_test();
+      ESP_LOGW(TAG, "Panel test rejected: controller UART has traffic");
+      return;
+    }
+
+    if (!panel_test_active_) {
+      panel_test_active_ = true;
+      kbd_idx_ = 0;
+      retry_f_ = retry_h_ = retry_u_ = retry_b_ = 0;
+      set_timeout("panel_test", DIAGNOSTIC_TIMEOUT_MS, [this]() { stop_panel_test(); });
+    }
+    uart_kbd_->write_array(bytes, frame.size());
+    char hex[sizeof(bytes) * 3];
+    format_hex_pretty_to(hex, bytes, frame.size());
+    ESP_LOGD(TAG, "Panel test TX: %s", hex);
+  }
+
+  void stop_panel_test() {
+    if (!panel_test_active_)
+      return;
+    cancel_timeout("panel_test");
+    panel_test_active_ = false;
+    ESP_LOGI(TAG, "Panel test ended; normal UART forwarding restored");
+  }
+
   // F-TR062W captures confirm panel requests 0x02 for filtration and
   // 0x03 for bubbles. See docs/STAV.md for frame directions and evidence.
   // Home Assistant commands
   void control_filtration(bool active) {
+    if (panel_test_active_)
+      return;
     target_f_ = active;
     retry_f_ = 3;
     inject_cmd(0x02, active ? 0x01 : 0x00);
   }
   void control_heating(bool active) {
+    if (panel_test_active_)
+      return;
     target_h_ = active;
     retry_h_ = 3;
     inject_cmd(0x01, active ? 0x01 : 0x00);
   }
   void control_uvc(bool active) {
+    if (panel_test_active_)
+      return;
     target_u_ = active;
     retry_u_ = 3;
     inject_cmd(UVC_COMMAND, active ? 0x01 : 0x00);
   }
   void control_bubbles(uint8_t level) {
-    if (level > 3)
+    if (panel_test_active_ || level > 3)
       return;
     target_b_ = level;
     retry_b_ = 3;
@@ -81,7 +168,7 @@ public:
     publish_bubble_level(level);
   }
   void control_setpoint(float temperature) {
-    if (!valid_setpoint(temperature))
+    if (panel_test_active_ || !valid_setpoint(temperature))
       return;
     const auto value = static_cast<uint8_t>(std::lround(temperature * 2.0f));
     inject_cmd(0x04, value);
@@ -99,13 +186,18 @@ public:
   void loop() override {
     while (uart_kbd_->available()) {
       uint8_t c;
-      if (uart_kbd_->read_byte(&c)) {
+      if (uart_kbd_->read_byte(&c) && !panel_test_active_) {
         process_machine(c, kbd_buf_, kbd_idx_, false);
       }
     }
     while (uart_spa_->available()) {
       uint8_t c;
       if (uart_spa_->read_byte(&c)) {
+        last_controller_rx_ = millis();
+        if (replay_flow_)
+          stop_flow_replay();
+        if (panel_test_active_)
+          stop_panel_test();
         uart_kbd_->write_byte(c);
         process_machine(c, spa_buf_, spa_idx_, true);
       }
@@ -134,7 +226,7 @@ public:
       }
     }
 
-    if (now - last_watchdog_ > 2500) {
+    if (!panel_test_active_ && now - last_watchdog_ > 2500) {
       last_watchdog_ = now;
       run_watchdog();
     }
@@ -145,6 +237,25 @@ protected:
   static constexpr uint8_t UVC_COMMAND = 0x15;
   static constexpr uint32_t FLOW_START_TIMEOUT_MS = 5000;
   static constexpr uint32_t FLOW_STATUS_MAX_GAP_MS = 2500;
+  static constexpr uint32_t DIAGNOSTIC_QUIET_MS = 3000;
+  static constexpr uint32_t DIAGNOSTIC_TIMEOUT_MS = 120000;
+
+  struct FlowState {
+    bool requested{false};
+    bool confirmed{false};
+    bool fault{false};
+    bool has_status{false};
+    uint32_t last_status{0};
+    std::optional<uint32_t> zero_since;
+
+    void set_request(bool active) {
+      if (active == requested)
+        return;
+      requested = active;
+      confirmed = false;
+      zero_since.reset();
+    }
+  };
 
   uart::UARTComponent *uart_spa_;
   uart::UARTComponent *uart_kbd_;
@@ -158,10 +269,10 @@ protected:
   binary_sensor::BinarySensor *filtration_requested_sensor_{nullptr};
   binary_sensor::BinarySensor *flow_fault_sensor_{nullptr};
 
-  bool filtration_requested_{false};
-  bool flow_confirmed_{false};
-  uint32_t last_flow_status_{0};
-  std::optional<uint32_t> flow_zero_since_;
+  FlowState flow_;
+  std::optional<FlowState> replay_flow_;
+  uint32_t last_controller_rx_{0};
+  bool panel_test_active_{false};
 
   bool real_f_{false}, real_h_{false}, real_u_{false}, physical_f_on_{false};
   bool lock_{false};
@@ -183,7 +294,12 @@ protected:
   uint8_t kbd_buf_[10], kbd_idx_{0};
   uint8_t spa_buf_[10], spa_idx_{0};
 
-  void process_machine(uint8_t c, uint8_t *buf, uint8_t &idx, bool from_spa) {
+  bool controller_has_traffic() {
+    return uart_spa_->available() || millis() - last_controller_rx_ < DIAGNOSTIC_QUIET_MS;
+  }
+
+  void process_machine(uint8_t c, uint8_t *buf, uint8_t &idx, bool from_spa,
+                       FlowState *replay = nullptr) {
     if (c == 0xA5 || (idx == 0 && c == 0x00)) {
       buf[0] = c;
       idx = 1;
@@ -199,7 +315,12 @@ protected:
             sum += buf[i];
           if (sum == buf[len - 1]) {
             if (from_spa) {
-              handle_controller_frame(buf[1], buf[2], len == 5 ? buf[3] : 0);
+              if (replay) {
+                if (buf[1] == 0x08)
+                  update_flow_fault(*replay, buf[2], millis(), true);
+              } else {
+                handle_controller_frame(buf[1], buf[2], len == 5 ? buf[3] : 0);
+              }
             } else if (!lock_ || buf[1] == 0x0D) {
               uart_spa_->write_array(buf, len);
               handle_panel_request(buf[1], buf[2]);
@@ -236,46 +357,53 @@ protected:
     if (value > 1)
       return;
     const bool requested = value == 1;
-    if (requested != filtration_requested_) {
-      filtration_requested_ = requested;
-      flow_confirmed_ = false;
-      flow_zero_since_.reset();
-    }
+    flow_.set_request(requested);
     if (filtration_requested_sensor_ &&
         (!filtration_requested_sensor_->has_state() ||
          filtration_requested_sensor_->state != requested))
       filtration_requested_sensor_->publish_state(requested);
   }
 
-  void update_flow_fault(uint8_t status, uint32_t now) {
+  void publish_flow_state(const FlowState &flow) {
+    if (!flow_fault_sensor_)
+      return;
+    if (!flow.has_status) {
+      if (flow_fault_sensor_->has_state())
+        flow_fault_sensor_->invalidate_state();
+    } else if (!flow_fault_sensor_->has_state() || flow_fault_sensor_->state != flow.fault) {
+      flow_fault_sensor_->publish_state(flow.fault);
+    }
+  }
+
+  void update_flow_fault(FlowState &flow, uint8_t status, uint32_t now,
+                         bool replay = false) {
     if (!flow_fault_sensor_)
       return;
 
     // The isolated F-TR062W panel showed F1 on startup with repeating 0x00.
     // Status 0x03 confirmed circulation and kept the panel in filtration mode.
-    const bool gap = now - last_flow_status_ > FLOW_STATUS_MAX_GAP_MS;
-    last_flow_status_ = now;
+    const bool previous_fault = flow.fault;
+    const bool gap = now - flow.last_status > FLOW_STATUS_MAX_GAP_MS;
+    flow.last_status = now;
+    flow.has_status = true;
     if (status == 0x03) {
-      flow_confirmed_ = true;
-      flow_zero_since_.reset();
-      if (!flow_fault_sensor_->has_state() || flow_fault_sensor_->state)
-        flow_fault_sensor_->publish_state(false);
-      return;
+      flow.confirmed = true;
+      flow.zero_since.reset();
+      flow.fault = false;
+    } else if (!flow.requested || flow.confirmed || status != 0x00) {
+      flow.zero_since.reset();
+    } else {
+      if (gap || !flow.zero_since)
+        flow.zero_since = now;
+      if (now - *flow.zero_since >= FLOW_START_TIMEOUT_MS)
+        flow.fault = true;
     }
 
-    if (!flow_fault_sensor_->has_state())
-      flow_fault_sensor_->publish_state(false);
-    if (!filtration_requested_ || flow_confirmed_ || status != 0x00) {
-      flow_zero_since_.reset();
-      return;
-    }
-
-    if (gap || !flow_zero_since_.has_value())
-      flow_zero_since_ = now;
-    if (!flow_fault_sensor_->state && now - *flow_zero_since_ >= FLOW_START_TIMEOUT_MS) {
-      flow_fault_sensor_->publish_state(true);
-      ESP_LOGW(TAG, "F1 inferred: water circuit did not confirm filtration startup");
-    }
+    if (replay || !replay_flow_)
+      publish_flow_state(flow);
+    if (!previous_fault && flow.fault)
+      ESP_LOGW(TAG, "F1 inferred: %swater circuit did not confirm filtration startup",
+               replay ? "[API replay] " : "");
   }
 
   void publish_bubble_level(uint8_t level) {
@@ -327,7 +455,7 @@ protected:
       last_handle_1A_ = now;
     } else if (id == 0x08) {
       physical_f_on_ = (d1 & 0x01);
-      update_flow_fault(d1, now);
+      update_flow_fault(flow_, d1, now);
       // 0x00 is also reported at idle; retain the raw byte for diagnosis.
       if (water_circuit_status_sensor_ &&
           (!water_circuit_status_sensor_->has_state() ||

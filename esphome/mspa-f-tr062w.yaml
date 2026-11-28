@@ -51,6 +51,25 @@ api:
   encryption:
     key: !secret encryption_key
   reboot_timeout: 0s
+  actions:
+    - action: f1_replay_sample
+      variables:
+        request_filter: bool
+        circuit_status: int
+      then:
+        - lambda: id(mspa_logic)->replay_flow_sample(request_filter, circuit_status);
+    - action: f1_replay_stop
+      then:
+        - lambda: id(mspa_logic)->stop_flow_replay();
+    # Test frames go to the original panel with the controller disconnected.
+    - action: bench_panel_uart
+      variables:
+        frame: int[]
+      then:
+        - lambda: id(mspa_logic)->write_panel_test_frame(frame);
+    - action: bench_panel_stop
+      then:
+        - lambda: id(mspa_logic)->stop_panel_test();
 
 ota:
   - platform: esphome
