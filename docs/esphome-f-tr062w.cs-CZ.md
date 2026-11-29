@@ -1,61 +1,50 @@
-# ESPHome pro MSpa F-TR062W
+# MSpa Tribeca F-TR062W v ESPHome
 
-[Konfigurace](../esphome/mspa-f-tr062w.yaml) vychází z původního řadiče a obsahuje čtyři sítě Wi-Fi ze vzoru, ESPHome API, OTA, webové rozhraní a entity vířivky. Používá DHCP; adresa `192.168.1.178` z původního příkladu patří jinému zařízení.
-
-**Konfigurace je experimentální.** Při aktivním testu panel zobrazoval teplotu a ESP32 předával povely panelu řídicí jednotce. Zapojení i synchronizace s HA se stále ověřují. Pro další test je v YAML zapnuté obousměrné logování UART s označením obou portů. [Výsledky a postup testu](STAV.md) Převzatá komponenta není průhledný převodník: ze směru panel → vířivka předává pouze rámce, kterým rozumí a mají platný kontrolní součet. Ostatní může zahodit. Selhání ESP32 může vyřadit panel. Na skutečnou vířivku nepřipojujte konfiguraci před ověřením komunikace, napětí a chování na testovacím prostředí. Ověřte také chování nastavení teploty, filtrace, ohřevu a ochranných funkcí.
-
-Starší verze tohoto YAML posílala při startu vypínací příkazy pro filtraci, ohřev a UVC. Aktuální verze nastavuje u všech tří přepínačů `restore_mode: DISABLED`, aby ESPHome tyto akce při startu samo nevyvolávalo. Zkontrolujte výsledek v logu po restartu s odpojenou vířivkou; uvedená změna nezaručuje další chování původní komponenty ani celého systému.
+[English](esphome-f-tr062w.en.md) · [Přehled](../README.md) · [Schéma a piny](wiring/README.md)
 
 ## Instalace
 
-Do ESPHome Dashboardu zkopírujte konfiguraci `mspa-f-tr062w.yaml`. ESPHome si při sestavení stáhne komponentu `mspa_uart` z větve `main` tohoto repozitáře. Kontrolu změn provádí po uplynutí jedné minuty od posledního stažení. Po zveřejnění nové verze komponenty spusťte `Install`, aby se nová verze zkompilovala do firmwaru. Do svého `secrets.yaml` vedle YAML doplňte vlastní hodnoty:
+Konfigurace používají ESP32-WROOM-32U, desku `esp32dev`, Arduino a dva porty UART na 9600 Bd, 8N1. Sestavení bylo ověřeno v ESPHome 2026.11.0. Dosavadní zkoušky na zařízení proběhly v ESPHome 2026.11.1.
 
-```yaml
-# Použijte své dosavadní klíče Wi-Fi a webového serveru:
-wifi_ssid_iot: "..."
-wifi_password_iot: "..."
-wifi_ssid_dilna: "..."
-wifi_password_dilna: "..."
-wifi_ssid_pracovna: "..."
-wifi_password_pracovna: "..."
-wifi_ssid_tominet: "..."
-wifi_password_tominet: "..."
-wifi_password_n3: "..."
+1. Do konfiguračního adresáře ESPHome vložte jeden soubor. Obě varianty mají stejné jméno zařízení `mspa-esp32`, stejné piny a stejné funkce. [Český YAML](../esphome/mspa-f-tr062w.cs-CZ.yaml) · [Anglický YAML](../esphome/mspa-f-tr062w.yaml)
+2. Zkopírujte vzor do místního souboru `secrets.yaml` nebo přidejte uvedené klíče do existujícího. Doplňte vlastní síť `wifi_ssid` a `wifi_password`, API klíč `encryption_key` a samostatná hesla pro OTA, záložní přístupový bod a místní web. API klíč je 32 náhodných bajtů zakódovaných v Base64. Skutečné údaje uchovávejte místně. [Vzor secrets.yaml](../esphome/secrets.yaml.example) · [Šifrování ESPHome API](https://esphome.io/components/api/#configuration-variables)
+3. V ESPHome ověřte konfiguraci a první firmware nahrajte přes USB. ESPHome při sestavení stáhne komponentu `mspa_uart` z verze Git uvedené v konfiguraci. U dalších vydání použijte YAML ze stejné označené verze jako komponentu. [Instalace ESPHome](https://esphome.io/install/getting-started/)
+4. Připojte most podle schématu a ověřte teplotu v panelu a v ESPHome. Při prvním ověření stačí číst stav. Před ovládáním motoru, ohřevu nebo UV‑C připravte vířivku podle návodu výrobce. [Zapojení a kontrolní postup](wiring/README.md) · [Návod MSpa](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf)
+5. V Home Assistantu otevřete **Nastavení → Zařízení a služby** a přidejte nalezené zařízení ESPHome. Při ručním přidání použijte `mspa-esp32.local` nebo jeho adresu z DHCP, port `6053` a stejný `encryption_key`. [Integrace ESPHome](https://www.home-assistant.io/integrations/esphome/)
 
-# API klíč použitý v lokální konfiguraci:
-encryption_key: "BASE64_32_BAJTU"
-```
+Při přechodu ze starší konfigurace upravte původní zařízení v ESPHome a ponechte jeho jméno, API klíč a heslo potřebné k aktualizaci přes OTA. Změna jazyka může změnit identifikátory entit v Home Assistantu. Po přechodu zkontrolujte odkazy v automatizacích.
 
-API klíč musí být Base64 zakódovaných 32 náhodných bajtů, heslo hotspotu alespoň 8 znaků. Konfigurace používá `wifi_password_iot` i pro OTA a záložní hotspot; webové rozhraní používá `wifi_password_n3`. Zástupné hodnoty nahraďte skutečnými a nikdy je neukládejte do veřejného repozitáře. Vzorové hodnoty z dotazu pro jiné zařízení nejsou v repozitáři uložené. První nahrání proveďte přes USB podle pokynů ESPHome a teprve po ověření zařízení přidejte přes integraci ESPHome v Home Assistantu.
+## Ovládání a stav
 
-Piny jsou `GPIO16` RX a `GPIO17` TX na straně vířivky; `GPIO14` RX a `GPIO13` TX na straně panelu. `GPIO` nejsou 5V tolerantní; vhodnost převodníku a úrovně je nutné předem ověřit. Viz [návrh zapojení](wiring/README.md).
+Cílovou teplotu lze nastavit od 20 do 40 °C v krocích po 0,5 °C. Bubliny mají tři stupně a vypnutý stav. Tyto dvě entity zobrazují poslední zpracovaný požadavek z panelu nebo Home Assistantu. Přepínače filtrace, ohřevu a UV‑C posílají požadavky a vyhodnocují zpětnou vazbu z dostupných rámců jednotky. Míru ověření jednotlivých funkcí najdete v záznamech. [Protokol a výsledky](STAV.md)
 
-Entita `Bubbles` má volby `Off`, `Level 1`, `Level 2` a `Level 3` v pořadí podle hodnot UART. `Target Temperature` má krok 0,5 °C. Obě entity zobrazí požadavek při změně z panelu i z HA. Pro komunikaci s HA není potřeba Eedomus ani cloud MSpa. [Výsledky a stav ověření](STAV.md)
-
-## Diagnostika F1
-
-Entita `F1 Flow Fault (Inferred)` je dostupná ve webovém rozhraní ESPHome a v Home Assistantu. Po žádosti o filtraci vyhodnotí souvislou sérii stavů `0x08=00` trvající alespoň pět sekund. Stav hlásí odvozenou F1 ověřenou na samostatném panelu. Po detekci se uchová do potvrzení chodu stavem `0x08=03` nebo do restartu ESP32. Výpadek komunikace sám entitu neaktivuje. Pro aktualizaci z dřívější verze nahrajte i nový YAML, který tuto entitu registruje.
-
-Pro funkční zkoušku s fyzicky odpojenou řídicí jednotkou zavolejte `f1_replay_sample` s `request_filter: true` a `circuit_status: 0` zhruba jednou za sekundu. Simulovaný rámec se zpracuje v odděleném diagnostickém stavu a změní zobrazení entity F1, pokud je podmínka splněná. Rámce zůstávají v paměti ESP32. Simulaci ukončí akce `f1_replay_stop`, příjem skutečného bajtu z jednotky nebo uplynutí 120 sekund. Akce odmítne zahájit zkoušku při aktuálním provozu na straně jednotky.
-
-S fyzicky odpojenou řídicí jednotkou lze přes `bench_panel_uart` poslat testovací rámec přímo na původní displej. Parametr `frame` je pole bajtů včetně kontrolního součtu. Například `[165, 6, 40, 211]` odpovídá `A5:06:28:D3` a teplotě 20,0 °C. Přenos povelů k řídicí jednotce se během testu pozastaví. Obnoví ho akce `bench_panel_stop`, příjem skutečného bajtu z jednotky nebo uplynutí 120 sekund od prvního testovacího rámce.
-
-## Diagnostika F0
-
-Entita `F0 Temperature Fault (Inferred)` vyhodnocuje platné teplotní rámce `0x06` z řídicí jednotky. Při hodnotě nad 50 °C hlásí F0 a po návratu do rozsahu se stav vymaže. Samostatný panel zobrazil při `A5:06:64:0F` 50,0 °C, při `A5:06:65:10` F0 a při návratu na `A5:06:28:D3` opět 20,0 °C. Návod uvádí také teplotu pod 0 °C a závadu snímače. Jejich přesný zápis na UART zatím není ověřený. [Návod MSpa, strana 16](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16)
-
-S fyzicky odpojenou řídicí jednotkou lze použít stávající `bench_panel_uart` i pro zkoušku F0 na displeji a v Home Assistantu. ESPHome při testovacím rámci `0x06` dočasně vyhodnotí F0 z testovací hodnoty. Ukončení přes `bench_panel_stop` obnoví poslední skutečný stav nebo stav bez údaje, pokud jednotka žádnou teplotu neposlala.
-
-## Stav komunikace UART
-
-Entita `Controller UART Status` je dostupná v ESPHome i Home Assistantu. Po startu čeká až pět sekund na první platnou teplotu. Pak rozlišuje tyto případy.
-
-| Stav entity | Příjem z řídicí jednotky |
+| Diagnostika | Co znamená |
 | --- | --- |
-| `Receiving temperature` | V posledních pěti sekundách přišel platný teplotní rámec `0x06`. |
-| `Temperature frames missing` | Platné rámce `A5` dál přicházejí, ale teplotní `0x06` chybí alespoň pět sekund. |
-| `No valid controller frames` | Alespoň pět sekund nepřišel žádný platný rámec `A5`. |
+| Požadavek filtrace | Poslední platný požadavek odeslaný přes `0x02`. |
+| Stav vodního okruhu | Surová hodnota přijatého `0x08`. Hodnota `0x00` je obvyklá i v klidu. |
+| F0 | Odvozuje se z teploty nad 50 °C v platném `0x06`. Na panelu bylo potvrzeno 50,0 °C bez F0, 50,5 °C s F0 a vymazání po návratu na 20,0 °C. Záporné teploty a závada snímače čekají na ověření. |
+| F1 | Před potvrzením průtoku sleduje po požadavku filtrace souvislé `0x08=00` alespoň pět sekund. Potvrzení `0x08=03` nebo restart ESP32 stav vymaže. |
+| Stav UART řídicí jednotky | Prvních pět sekund čeká na platnou teplotu. Pak odlišuje příjem `0x06`, chybějící teplotní rámce a výpadek všech platných rámců `A5`. |
 
-Pět sekund je časový limit diagnostiky ESPHome. Při úplném přerušení odpovědí zobrazil testovaný panel `---`. Významy `888` a `EEP` jsou v návodu uvedeny společně s `---`. Jejich rozlišení na UART zůstává neověřené. [Návod MSpa, strana 16](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16)
+Panel při ztrátě samotné teploty i při úplném přerušení odpovědí zobrazil `---`. Pět sekund je časový limit diagnostiky ESPHome. Ozon, časovač a samostatné signály `888` a `EEP` čekají na potvrzení. [Tabulka chyb výrobce, strana 16](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16) · [Záznamy z ověřování](STAV.md)
 
-Při zkoušce přes `bench_panel_uart` vychází entita z rámců skutečně poslaných na izolovaný panel a přidá ke stavu označení `(test)`. Po ukončení zkoušky opět ukazuje příjem z řídicí jednotky.
+## Zkoušky s odpojenou jednotkou
+
+Fyzicky odpojte řídicí jednotku i její napájení a ponechte připojený samostatně napájený panel a ESP32 podle schématu. Zkušební akce jsou dostupné přes šifrované ESPHome API a v Home Assistantu v **Nástroje pro vývojáře → Akce**. V seznamu hledejte následující názvy akcí. [Napájení při zkouškách](wiring/README.md) · [Akce ESPHome](https://esphome.io/components/api/#user-defined-actions)
+
+| Akce | Použití |
+| --- | --- |
+| `f1_replay_sample` | S `request_filter: true` a `circuit_status: 0` ji volejte přibližně jednou za sekundu alespoň šest sekund. Vyhodnocení probíhá v paměti ESP32. |
+| `f1_replay_stop` | Ukončí zkoušku F1 a obnoví skutečný stav. |
+| `bench_panel_uart` | Pošle celý rámec s kontrolním součtem pouze na panel. Parametr `frame` je pole celých čísel. `[165, 6, 40, 211]` je 20,0 °C a `[165, 6, 101, 16]` je 50,5 °C pro zkoušku F0. |
+| `bench_panel_stop` | Ukončí zkoušku panelu a obnoví běžné přeposílání a skutečné diagnostické stavy. |
+
+Po studeném startu odpovězte na dotazy panelu `0x11` rámcem `[165, 17, 0, 182]` a `0x10` rámcem `[165, 16, 0, 181]`. Pro klidové zobrazení posílejte přibližně jednou za sekundu teplotu a stav okruhu `[165, 8, 0, 173]`. Vynecháním samotné teploty ověříte částečný výpadek. Zastavením všech rámců ověříte úplný výpadek. [Průběh ověřování panelu a rámce](STAV.md)
+
+Zkušební akce vyžadují alespoň tři sekundy bez příjmu na UART jednotky. Při zkoušce panelu přibude ke stavu UART označení `(test)` a běžné odesílání povelů do jednotky se pozastaví. Režim zkoušky končí při příjmu dat ze skutečné jednotky nebo po dvou minutách. Před obnovením propojení s jednotkou použijte odpovídající ukončovací akci.
+
+## Záznam UART a řešení potíží
+
+- Podrobný záznam rámců zapnete změnou `mspa_log_level` z výchozí hodnoty `INFO` na `DEBUG` a nahráním konfigurace. V záznamu `[PANEL]` označuje port panelu a `[CONTROLLER]` port jednotky. `<<<` znamená příjem do ESP32 a `>>>` vysílání z ESP32. Pole `seq` čísluje dávky zvlášť pro každý port.
+- Pokud stav UART po připojení ukazuje výpadek, zkontrolujte napájení převodníku, společnou zem a přiřazení RX/TX podle schématu. S přerušeným spojením lze původní přímé zapojení obnovit po odpojení napájení. [Schéma a návrat k původnímu zapojení](wiring/README.md)
+- Pokud se zařízení v Home Assistantu neobjeví, ověřte jeho adresu v DHCP a přístup k portu `6053` z Home Assistantu. Poté přidejte ESPHome ručně. [Řešení potíží integrace](https://www.home-assistant.io/integrations/esphome/#troubleshooting)

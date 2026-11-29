@@ -1,28 +1,21 @@
-# MSpa Tribeca F-TR062W – lokální ovládání
+# MSpa Tribeca F-TR062W · ESPHome pro původní panel
 
-> **🚧 IN PROGRESS / NOT FINISHED — projekt se vyvíjí, není dokončený ani připravený k běžnému provozu.**
+[English](README.en.md) · [Dokumentace](docs/INDEX.md)
 
-[English](README.en.md) · [Dokumentace](docs/INDEX.md) · [Schéma a zapojení](docs/wiring/README.md)
+ESP32-WROOM-32U propojuje původní ovládací panel a řídicí jednotku vířivky **MSpa Tribeca F-TR062W**. Zpřístupňuje ovládání a diagnostiku v Home Assistantu přes místní síť. Funguje bez účtu a cloudu MSpa. Návod vychází z panelu `M22W(T)-DB(WIFI) Rev2.0`.
 
-Cílem je lokální ovládání vířivky MSpa Tribeca **F-TR062W** přes ESPHome a Home Assistant, při zachování původního ovládacího panelu. Cílová deska panelu je `M22W(T)-DB(WIFI) Rev2.0`. Projekt nepoužívá cloud MSpa.
+**Stav projektu · Ve vývoji.** Na tomto panelu byl ověřen přenos teploty, nastavení cílové teploty a povely pro bubliny. Diagnostiku F0, F1 a výpadků UART jsme ověřili s odpojenou řídicí jednotkou, včetně zobrazení v Home Assistantu. Zpětná vazba fyzického chodu filtrace, ohřevu a UV-C závisí na stavových rámcích jednotky. Ozon a časovač čekají na ověření protokolu. [Záznamy z ověřování](docs/STAV.md)
 
-## Aktuální stav
+## Instalace
 
-- Při pasivním odposlechu pomocí ESP32-C6 přicházely po zeleném vodiči rámce `A5 06 2C D7` a `A5 08 00 AD` na 9600 baudů, 8N1. Rámec `06 2C` odpovídal teplotě **22 °C** zobrazené na panelu; panel během testu fungoval.
-- Červený vodič byl naměřen jako +5 V a bílý jako GND. Směr černého vodiče, skutečné úrovně datových signálů a úplná kompatibilita protokolu nejsou ověřeny.
-- Aktivní obousměrné ovládání a chování po výpadku ESP32 dosud nejsou otestované. Původní panel musí zůstat funkční; hardwarový bypass zatím není navržen ani ověřen.
+1. Ověřte revizi panelu, napájení a orientaci konektoru. Připravte ESP32-WROOM-32U a převodník úrovní. [Schéma, piny a fotografie](docs/wiring/README.md)
+2. Vyberte jednu jazykovou variantu a přidejte přihlašovací údaje do místního `secrets.yaml`. [Český YAML](esphome/mspa-f-tr062w.cs-CZ.yaml) · [Anglický YAML](esphome/mspa-f-tr062w.yaml)
+3. Nahrajte firmware přes ESPHome a přidejte zařízení do Home Assistantu. Před prvním ovládáním zkontrolujte teplotu a stav obou směrů UART. [Instalační postup a zkoušky](docs/esphome-f-tr062w.cs-CZ.md)
 
-## Obsah
+Most je zapojený mezi panel a jednotku. Při odpojení nebo poruše ESP32 může panel ztratit spojení. Původní ochrany vířivky musejí zůstat v provozu. [Zapojení a původní přímé propojení](docs/wiring/README.md)
 
-- [Zjištění, schéma a návrh zapojení](docs/wiring/README.md)
-- [Pasivní test ESP32-C6](docs/wiring/esp32-c6-pasivni-test.md) · [testovací YAML](esphome/mspa-c6-pasivni-test.yaml)
-- [Experimentální YAML pro ESP32-WROOM-32U](esphome/mspa-f-tr062w.yaml) · [návod k nastavení](docs/esphome-f-tr062w.cs-CZ.md)
-- [Stav projektu a pokračování](docs/STAV.md)
-
-**Konfigurace řadiče je experimentální.** Komponenta v současné podobě může zahazovat nerozpoznané rámce panelu a sama o sobě nezajistí funkci panelu při výpadku ESP32. Pro první pokusy nepoužívejte aktivní ovládání bez ověření komunikace a zapojení. Nenahrazuje bezpečnostní prvky vířivky.
-
-![Ovládací deska F-TR062W](assets/images/f-tr062w-panel-pcb.jpg)
+![Ovládací deska MSpa Tribeca F-TR062W, revize 2.0](assets/images/f-tr062w-panel-pcb.jpg)
 
 ## Původ a licence
 
-Projekt vychází z [EtienneESP32/MSPA-ESP32-EEDOMUS](https://github.com/EtienneESP32/MSPA-ESP32-EEDOMUS). Zachováváme původní autorské uvedení a podmínky licence [MIT](LICENSE). Původní projekt a jeho dokumentace zůstávají dostupné na uvedeném odkazu.
+Projekt vychází z francouzského projektu MSPA-ESP32-EEDOMUS od Etienna. Jeho autorské uvedení je součástí licence MIT. [Původní projekt ve francouzštině](https://github.com/EtienneESP32/MSPA-ESP32-EEDOMUS) · [Licence](LICENSE)

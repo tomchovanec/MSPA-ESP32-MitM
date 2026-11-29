@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <cstring>
 #include <optional>
 #include <string>
 #include <vector>
@@ -128,6 +129,7 @@ public:
       return;
     }
 
+    // Send only to the panel and ignore its requests while this test is active.
     if (!panel_test_active_) {
       panel_test_active_ = true;
       panel_test_telemetry_.start(millis());
@@ -216,6 +218,7 @@ public:
           stop_flow_replay();
         if (panel_test_active_)
           stop_panel_test();
+        // Preserve every controller byte on the wire. Decode it for HA separately.
         uart_kbd_->write_byte(c);
         process_machine(c, spa_buf_, spa_idx_, true);
       }
@@ -357,60 +360,70 @@ protected:
   uint8_t spa_buf_[10], spa_idx_{0};
 
   bool controller_has_traffic() {
+    // This guard cannot establish that the controller is physically unplugged.
     return uart_spa_->available() || millis() - last_controller_rx_ < DIAGNOSTIC_QUIET_MS;
   }
 
   void process_machine(uint8_t c, uint8_t *buf, uint8_t &idx, bool from_spa,
                        FlowState *replay = nullptr) {
-    if (c == 0xA5 || (idx == 0 && c == 0x00)) {
-      buf[0] = c;
-      idx = 1;
+    if (idx == 0 && c != 0xA5 && c != 0x00)
       return;
-    }
-    if (idx > 0 && idx < 9) {
-      buf[idx++] = c;
-      if (buf[0] == 0xA5) {
-        int len = (buf[1] == 0x1B) ? 5 : 4;
-        if (idx == len) {
-          uint8_t sum = 0;
-          for (int i = 0; i < len - 1; i++)
-            sum += buf[i];
-          if (sum == buf[len - 1]) {
-            if (from_spa) {
-              if (replay) {
-                if (buf[1] == 0x08)
-                  update_flow_fault(*replay, buf[2], millis(), true);
-              } else {
-                handle_controller_frame(buf[1], buf[2], len == 5 ? buf[3] : 0);
-              }
-            } else if (!lock_ || buf[1] == 0x0D) {
-              uart_spa_->write_array(buf, len);
-              handle_panel_request(buf[1], buf[2]);
-            }
-          }
-          idx = 0;
-        }
-      } else if (buf[0] == 0x00 && idx == 5) {
-        uint8_t sum = (uint8_t)(buf[1] + buf[2] + buf[3] - 0x11);
-        if (sum == buf[4] && !from_spa && !lock_) {
-          uart_spa_->write_array(buf, 5);
-        }
+    buf[idx++] = c;
+    while (idx >= 2) {
+      const bool a5_frame = buf[0] == 0xA5;
+      const uint8_t len = a5_frame && buf[1] != 0x1B ? 4 : 5;
+      if (idx < len)
+        return;
+
+      // A5 can appear in a payload or checksum. Check the complete frame first.
+      auto checksum = a5_frame ? buf[0] : static_cast<uint8_t>(-0x11);
+      for (uint8_t i = 1; i < len - 1; ++i)
+        checksum += buf[i];
+      if (checksum == buf[len - 1]) {
+        handle_valid_frame(buf, len, a5_frame, from_spa, replay);
         idx = 0;
+        return;
       }
+
+      // Recover an A5 start that followed a truncated or corrupt frame.
+      uint8_t next = 1;
+      while (next < idx && buf[next] != 0xA5)
+        ++next;
+      idx -= next;
+      std::memmove(buf, buf + next, idx);
     }
-    if (idx >= 10)
-      idx = 0;
+  }
+
+  void handle_valid_frame(const uint8_t *buf, uint8_t len, bool a5_frame, bool from_spa,
+                          FlowState *replay) {
+    if (!a5_frame) {
+      if (!from_spa && !lock_)
+        uart_spa_->write_array(buf, len);
+    } else if (from_spa) {
+      if (!replay)
+        handle_controller_frame(buf[1], buf[2], len == 5 ? buf[3] : 0);
+      else if (buf[1] == 0x08)
+        update_flow_fault(*replay, buf[2], millis(), true);
+    } else if (!lock_ || buf[1] == 0x0D) {
+      uart_spa_->write_array(buf, len);
+      handle_panel_request(buf[1], buf[2]);
+    }
   }
 
   void handle_panel_request(uint8_t id, uint8_t value) {
-    // The panel's latest valid request supersedes pending HA bubble retries.
+    // Forwarded panel requests supersede pending HA retries for the same function.
     if (id == 0x03 && value <= 3) {
       retry_b_ = 0;
       publish_bubble_level(value);
     } else if (id == 0x04) {
       publish_setpoint(value / 2.0f);
-    } else if (id == 0x02) {
+    } else if (id == 0x01 && value <= 1) {
+      retry_h_ = 0;
+    } else if (id == 0x02 && value <= 1) {
+      retry_f_ = 0;
       publish_filtration_request(value);
+    } else if (id == UVC_COMMAND && value <= 1) {
+      retry_u_ = 0;
     }
   }
 
@@ -462,8 +475,8 @@ protected:
     if (!flow_fault_sensor_)
       return;
 
-    // The isolated F-TR062W panel showed F1 on startup with repeating 0x00.
-    // Status 0x03 confirmed circulation and kept the panel in filtration mode.
+    // Infer F1 for a failed filtration start. No standalone error frame is known.
+    // On the isolated panel, repeated 0x00 caused F1 and 0x03 prevented it.
     const bool previous_fault = flow.fault;
     const bool gap = now - flow.last_status > FLOW_STATUS_MAX_GAP_MS;
     flow.last_status = now;
@@ -571,6 +584,7 @@ protected:
   }
 
   void run_watchdog() {
+    // Retry HA requests that still lack controller feedback.
     check_target(target_f_, real_f_, retry_f_, 0x02, f_switch_);
     check_target(target_h_, real_h_, retry_h_, 0x01, h_switch_);
     check_target(target_u_, real_u_, retry_u_, UVC_COMMAND, u_switch_);

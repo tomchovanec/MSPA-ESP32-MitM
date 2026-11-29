@@ -1,29 +1,21 @@
-# MSpa Tribeca F-TR062W – local control
+# MSpa Tribeca F-TR062W · ESPHome bridge for the original panel
 
-> **🚧 IN PROGRESS / NOT FINISHED — under development and not ready for normal use.**
+[Česky](README.md) · [Documentation](docs/INDEX.md)
 
-[Česky](README.md) · [Documentation](docs/INDEX.md) · [Wiring proposal](docs/wiring/README.md)
+An ESP32-WROOM-32U connects the original keypad to the **MSpa Tribeca F-TR062W** control unit over UART. It exposes controls and diagnostics to Home Assistant on the local network and runs without an MSpa account or cloud service. The wiring guide is based on the `M22W(T)-DB(WIFI) Rev2.0` keypad PCB.
 
-This project aims to control the MSpa Tribeca **F-TR062W** locally using ESPHome and Home Assistant while keeping the original control panel functional. The target panel PCB is `M22W(T)-DB(WIFI) Rev2.0`. The intended solution does not use the MSpa cloud.
+**Project status · In development.** Water-temperature reporting, target-temperature requests and bubble commands have been observed on this keypad. F0, F1 and UART outage diagnostics were tested with the original control unit disconnected and verified in Home Assistant. Feedback for the physical operation of filtration, heating and UV-C depends on controller status frames. Ozone and the timer still need protocol verification. [Validation notes in Czech](docs/STAV.md)
 
-## Current status
+## Install
 
-- A passive ESP32-C6 capture on the green wire received `A5 06 2C D7` and `A5 08 00 AD` at 9600 baud, 8N1. `06 2C` corresponds to the **22 °C** displayed on the functioning panel.
-- The owner measured red as +5 V and white as GND. The black-wire direction, actual signal levels and complete protocol compatibility remain unverified.
-- An ESP32-WROOM-32U was damaged by reverse insertion. A replacement is awaited; check the socket and level converter before connecting it.
-- Active two-way control and ESP32 failure behaviour have not been tested. The physical panel must remain usable; a hardware bypass is not yet designed or verified.
+1. Check your keypad revision, supply voltage and connector orientation. Prepare an ESP32-WROOM-32U and a logic-level shifter. [Wiring, pin assignments and photos](docs/wiring/README.en.md)
+2. Choose one language and add your credentials to your local `secrets.yaml`. [English YAML](esphome/mspa-f-tr062w.yaml) · [Czech YAML](esphome/mspa-f-tr062w.cs-CZ.yaml)
+3. Flash with ESPHome and add the device in Home Assistant. Verify the temperature and UART traffic in both directions before using the controls. [Installation and checks](docs/esphome-f-tr062w.en.md)
 
-## Contents
+The bridge sits between the keypad and the control unit. Removing the ESP32 or losing its power can interrupt the keypad connection. Keep the spa's original protections operational. [Wiring and direct-connection rollback](docs/wiring/README.en.md)
 
-- [Findings and proposed wiring](docs/wiring/README.md)
-- [Passive ESP32-C6 test](docs/wiring/esp32-c6-pasivni-test.md) · [test YAML](esphome/mspa-c6-pasivni-test.yaml)
-- [Experimental ESP32-WROOM-32U YAML](esphome/mspa-f-tr062w.yaml) · [configuration guide](docs/esphome-f-tr062w.cs-CZ.md)
-- [Project status and next steps](docs/STAV.md)
-
-**The controller configuration is experimental.** The current component may discard unrecognised panel frames and does not guarantee panel operation if the ESP32 fails. Do not rely on active control before verifying the wiring and communication. It does not replace spa safety features.
-
-![F-TR062W control board](assets/images/f-tr062w-panel-pcb.jpg)
+![MSpa Tribeca F-TR062W keypad PCB, revision 2.0](assets/images/f-tr062w-panel-pcb.jpg)
 
 ## Attribution and license
 
-Derived from [EtienneESP32/MSPA-ESP32-EEDOMUS](https://github.com/EtienneESP32/MSPA-ESP32-EEDOMUS). The original copyright and [MIT license](LICENSE) remain in effect. The upstream project and documentation are available at that link.
+This project builds on Etienne's French-language MSPA-ESP32-EEDOMUS project. The MIT license includes the original copyright notice. [Original project](https://github.com/EtienneESP32/MSPA-ESP32-EEDOMUS) · [License](LICENSE)

@@ -1,31 +1,108 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1310" viewBox="0 0 1600 1310" role="img" aria-labelledby="title desc">
-<title id="title">MSpa F-TR062W – návrh zapojení ESP32 a převodníku</title><desc id="desc">Čtyři datové kanály pro spojení řídicí jednotky a původního panelu přes ESP32. Červený vodič je naměřených +5 V a bílý GND. Datové směry zeleného a černého vodiče jsou pouze hypotéza.</desc>
-<rect width="1600" height="1310" fill="#f5f7fa"/><style>text{font-family:Arial,sans-serif;fill:#172536}.title{font-size:30px;font-weight:bold}.sub{font-size:20px}.hd{font-size:23px;font-weight:bold}.pin{font-size:21px;font-weight:bold}.sm{font-size:18px}.warn{font-size:20px;fill:#9e280e;font-weight:bold}.wire{fill:none;stroke-width:4;stroke-linejoin:round}.dot{fill:#152434}</style>
-<text x="45" y="52" class="title">MSpa + ESP32-WROOM-32U + 4kanálový převodník</text><text x="45" y="86" class="warn">NÁVRH – NEZAPOJOVAT BEZ OVĚŘENÍ PINŮ, ÚROVNÍ A NAPÁJENÍ</text>
-<rect x="55" y="130" width="360" height="525" rx="16" fill="#e4f0ff" stroke="#4f76a2" stroke-width="3"/><text x="80" y="172" class="hd">ESP32-WROOM-32U</text><text x="80" y="204" class="sm">piny dle dodané fotografie</text>
-<rect x="575" y="130" width="445" height="525" rx="16" fill="#e7f6ef" stroke="#338366" stroke-width="3"/><text x="600" y="172" class="hd">Převodník úrovní MH</text><text x="600" y="204" class="sm">LV = 3,3 V | HV = pouze ověřených 5 V</text>
-<rect x="1150" y="130" width="400" height="240" rx="16" fill="#fff2df" stroke="#b37a32" stroke-width="3"/><text x="1175" y="172" class="hd">Řídicí jednotka vířivky</text><text x="1175" y="205" class="sm">TX a RX: fyzické piny zatím neznámé</text>
-<rect x="1150" y="415" width="400" height="240" rx="16" fill="#f5eaff" stroke="#8960a4" stroke-width="3"/><text x="1175" y="457" class="hd">Původní ovládací panel</text><text x="1175" y="489" class="sm">Konektor viděný ze strany PCB</text>
-<text x="290" y="255" class="pin">GPIO16</text><text x="290" y="325" class="pin">GPIO17</text><text x="290" y="395" class="pin">GPIO14</text><text x="290" y="465" class="pin">GPIO13</text><text x="290" y="565" class="pin">3V3</text><text x="290" y="615" class="pin">GND</text>
-<text x="600" y="255" class="pin">LV1</text><text x="935" y="255" class="pin">HV1</text><text x="600" y="325" class="pin">LV2</text><text x="935" y="325" class="pin">HV2</text><text x="600" y="395" class="pin">LV3</text><text x="935" y="395" class="pin">HV3</text><text x="600" y="465" class="pin">LV4</text><text x="935" y="465" class="pin">HV4</text><text x="600" y="565" class="pin">LV</text><text x="930" y="565" class="pin">HV</text><text x="600" y="615" class="pin">GND</text><text x="920" y="615" class="pin">GND</text>
-<text x="705" y="255" class="sm">RX jednotka</text><text x="705" y="325" class="sm">TX jednotka</text><text x="705" y="395" class="sm">RX panel</text><text x="705" y="465" class="sm">TX panel</text>
-<path class="wire" stroke="#1478bd" d="M415 248 H575 M1020 248 H1150"/><path class="wire" stroke="#d77012" d="M415 318 H575 M1020 318 H1150"/><path class="wire" stroke="#7650aa" d="M415 388 H575 M1020 388 H1080 V535 H1150"/><path class="wire" stroke="#159267" d="M415 458 H575 M1020 458 H1100 V595 H1150"/>
-<text x="1175" y="253" class="pin">TX → HV1: zelená ?</text><text x="1175" y="323" class="pin">RX ← HV2: černá ?</text><text x="1175" y="541" class="pin">TX → HV3: černá ?</text><text x="1175" y="601" class="pin">RX ← HV4: zelená ?</text>
-<path class="wire" stroke="#c52e28" d="M415 558 H575"/><path class="wire" stroke="#444" d="M415 608 H575"/>
-<text x="48" y="710" class="hd">Napájení – společné vodiče a odbočky</text>
-<rect x="55" y="760" width="235" height="170" rx="12" fill="#fff2df" stroke="#b37a32" stroke-width="2"/><text x="75" y="798" class="pin">ŘÍDICÍ JEDNOTKA</text><text x="75" y="844" class="pin">+5 V</text><text x="75" y="904" class="pin">GND</text>
-<rect x="1245" y="760" width="300" height="170" rx="12" fill="#f5eaff" stroke="#8960a4" stroke-width="2"/><text x="1265" y="798" class="pin">PANEL – KONEKTOR</text><text x="1265" y="844" class="pin">ČERVENÁ +5 V</text><text x="1265" y="904" class="pin">BÍLÁ GND</text>
-<path class="wire" stroke="#c52e28" d="M290 837 H1245 M520 837 V785 M850 837 V785"/><circle cx="520" cy="837" r="6" fill="#c52e28"/><circle cx="850" cy="837" r="6" fill="#c52e28"/>
-<rect x="350" y="728" width="350" height="57" rx="8" fill="#fff" stroke="#c52e28"/><text x="365" y="764" class="pin">ESP32 pin 5V / VIN *</text>
-<rect x="745" y="728" width="245" height="57" rx="8" fill="#fff" stroke="#c52e28"/><text x="760" y="764" class="pin">Převodník HV *</text>
-<path class="wire" stroke="#444" d="M290 897 H1245 M410 897 V972 M680 897 V972 M950 897 V972"/><circle cx="410" cy="897" r="6" fill="#444"/><circle cx="680" cy="897" r="6" fill="#444"/><circle cx="950" cy="897" r="6" fill="#444"/>
-<rect x="310" y="972" width="205" height="52" rx="8" fill="#fff" stroke="#444"/><text x="325" y="1005" class="pin">ESP32 GND</text>
-<rect x="560" y="972" width="250" height="52" rx="8" fill="#fff" stroke="#444"/><text x="575" y="1005" class="pin">Převodník GND LV</text>
-<rect x="830" y="972" width="250" height="52" rx="8" fill="#fff" stroke="#444"/><text x="845" y="1005" class="pin">Převodník GND HV</text>
-<text x="48" y="1076" class="warn">* Potvrdit pin 1 vůči kabelu, 5V vstup desky ESP32 a proudovou rezervu zdroje.</text>
-<text x="48" y="1110" class="warn">Současně nepřipojovat USB a externích 5 V bez ověření ochrany proti zpětnému napájení.</text>
-<text x="48" y="1150" class="sub">ESP32 3V3 → LV převodníku je zakresleno výše. HV = 5 V pouze při odpovídajících úrovních sběrnice.</text>
-<text x="48" y="1190" class="warn">ZELENÁ / ČERNÁ = pouze hypotéza dle jiného modelu; směr a úrovně ověřit před zapojením.</text>
-<text x="48" y="1224" class="sub">Bez hardwarového bypassu není funkce panelu při výpadku ESP32 zaručena.</text>
-<text x="48" y="1270" class="sm">GPIO podle původního firmware; schéma představuje návrh, nikoli ověřený návod k instalaci.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="934" viewBox="0 0 1260 934" role="img" aria-labelledby="title description">
+  <title id="title">MSpa Tribeca F-TR062W · ESP32-WROOM-32U wiring</title>
+  <desc id="description">Two UARTs connect the control unit and original panel through an ESP32 and four paired level-shifter channels. The original red 5 V and white ground conductors stay connected straight through. Optional supply and reference connections require verification.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, sans-serif; fill: #172536 }
+      .title { font-size: 32px; font-weight: 700 }
+      .section { font-size: 21px; font-weight: 700 }
+      .heading { font-size: 19px; font-weight: 700 }
+      .signal { font-size: 17px; font-weight: 700 }
+      .note { font-size: 16px; fill: #3f5163 }
+      .rx { fill: none; stroke: #075c9e; stroke-width: 3; marker-end: url(#rx-arrow) }
+      .tx { fill: none; stroke: #a85208; stroke-width: 3; marker-end: url(#tx-arrow) }
+      .pair { fill: none; stroke: #7b948e; stroke-width: 2; stroke-dasharray: 6 5 }
+      .positive { fill: none; stroke: #a72128; stroke-width: 3 }
+      .ground { fill: none; stroke: #374454; stroke-width: 3 }
+      .branch { stroke-dasharray: 7 5 }
+    </style>
+    <marker id="rx-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#075c9e"/>
+    </marker>
+    <marker id="tx-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#a85208"/>
+    </marker>
+  </defs>
+
+  <rect width="1260" height="934" fill="#eef2f6"/>
+  <text x="48" y="57" class="title">MSpa Tribeca F-TR062W</text>
+  <text x="49" y="88" class="note">M22W(T)-DB(WIFI) Rev2.0 · ESP32-WROOM-32U</text>
+
+  <rect x="48" y="113" width="1164" height="408" rx="16" fill="#fff" stroke="#c9d4df" stroke-width="2"/>
+  <text x="72" y="151" class="section">UART · 9600 8N1</text>
+
+  <rect x="72" y="169" width="250" height="286" rx="12" fill="#e7f2ff" stroke="#8aa7c6" stroke-width="2"/>
+  <text x="91" y="200" class="heading">ESP32 dev board</text>
+  <text x="91" y="241" class="signal">GPIO16 RX</text>
+  <text x="91" y="285" class="signal">GPIO17 TX</text>
+  <text x="91" y="373" class="signal">GPIO14 RX</text>
+  <text x="91" y="418" class="signal">GPIO13 TX</text>
+
+  <rect x="448" y="169" width="364" height="286" rx="12" fill="#e7f5f0" stroke="#7ea999" stroke-width="2"/>
+  <text x="468" y="200" class="heading">MH level shifter</text>
+  <text x="467" y="241" class="signal">LV1</text>
+  <text x="774" y="241" class="signal" text-anchor="end">HV1</text>
+  <text x="467" y="285" class="signal">LV2</text>
+  <text x="774" y="285" class="signal" text-anchor="end">HV2</text>
+  <text x="467" y="373" class="signal">LV3</text>
+  <text x="774" y="373" class="signal" text-anchor="end">HV3</text>
+  <text x="467" y="418" class="signal">LV4</text>
+  <text x="774" y="418" class="signal" text-anchor="end">HV4</text>
+  <path class="pair" d="M540 235H720 M540 279H720 M540 367H720 M540 412H720"/>
+
+  <rect x="936" y="169" width="252" height="140" rx="12" fill="#fff2df" stroke="#c6a36f" stroke-width="2"/>
+  <text x="955" y="200" class="heading">Control unit</text>
+  <text x="955" y="241" class="signal">TX · green</text>
+  <text x="955" y="285" class="signal">RX · black*</text>
+
+  <rect x="936" y="321" width="252" height="134" rx="12" fill="#f3eaff" stroke="#aa8abe" stroke-width="2"/>
+  <text x="955" y="350" class="heading">Original panel</text>
+  <text x="955" y="373" class="signal">TX · black*</text>
+  <text x="955" y="418" class="signal">RX · green*</text>
+
+  <path class="rx" d="M448 235H323"/>
+  <path class="tx" d="M322 279H447"/>
+  <path class="rx" d="M448 367H323"/>
+  <path class="tx" d="M322 412H447"/>
+  <path class="rx" d="M936 235H813"/>
+  <path class="tx" d="M812 279H935"/>
+  <path class="rx" d="M936 367H813"/>
+  <path class="tx" d="M812 412H935"/>
+
+  <text x="72" y="486" class="note">* Verify signal direction and continuity on your harness. The active bridge keeps the two data ends separate.</text>
+
+  <rect x="48" y="539" width="1164" height="347" rx="16" fill="#fff" stroke="#c9d4df" stroke-width="2"/>
+  <text x="72" y="577" class="section">Power and ground</text>
+
+  <rect x="72" y="635" width="227" height="151" rx="12" fill="#fff2df" stroke="#c6a36f" stroke-width="2"/>
+  <text x="90" y="670" class="heading">Control unit</text>
+  <text x="90" y="704" class="signal">Red · +5 V</text>
+  <text x="90" y="759" class="signal">White · GND</text>
+
+  <rect x="961" y="635" width="227" height="151" rx="12" fill="#f3eaff" stroke="#aa8abe" stroke-width="2"/>
+  <text x="979" y="670" class="heading">Original panel</text>
+  <text x="979" y="704" class="signal">+5 V</text>
+  <text x="979" y="759" class="signal">GND</text>
+
+  <path class="positive" d="M299 698H961"/>
+  <path class="positive branch" d="M460 698V642 M783 698V642"/>
+  <circle cx="460" cy="698" r="5" fill="#a72128"/>
+  <circle cx="783" cy="698" r="5" fill="#a72128"/>
+
+  <rect x="340" y="601" width="240" height="41" rx="8" fill="#fff" stroke="#a72128" stroke-width="2"/>
+  <text x="460" y="628" class="signal" text-anchor="middle">ESP32 dev board 5V / VIN*</text>
+  <rect x="687" y="601" width="192" height="41" rx="8" fill="#fff" stroke="#a72128" stroke-width="2"/>
+  <text x="783" y="628" class="signal" text-anchor="middle">Level shifter HV*</text>
+
+  <path class="ground" d="M299 753H961 M460 753V782 M783 753V782"/>
+  <circle cx="460" cy="753" r="5" fill="#374454"/>
+  <circle cx="783" cy="753" r="5" fill="#374454"/>
+
+  <rect x="340" y="782" width="240" height="41" rx="8" fill="#fff" stroke="#374454" stroke-width="2"/>
+  <text x="460" y="809" class="signal" text-anchor="middle">ESP32 GND</text>
+  <rect x="687" y="782" width="192" height="41" rx="8" fill="#fff" stroke="#374454" stroke-width="2"/>
+  <text x="783" y="809" class="signal" text-anchor="middle">Shifter GND (both)</text>
+
+  <text x="72" y="856" class="signal">ESP32 3V3 → level shifter LV</text>
+  <text x="49" y="910" class="note">* Use the 5 V branches only after verifying the board input, current capacity and required HV reference.</text>
 </svg>

@@ -8,11 +8,26 @@ MSPAUartComponent = mspa_ns.class_("MSPAUartComponent", cg.Component)
 
 DEPENDENCIES = ["uart"]
 
-CONFIG_SCHEMA = cv.Schema({
-    cv.GenerateID(): cv.declare_id(MSPAUartComponent),
-    cv.Required("uart_spa"): cv.use_id(uart.UARTComponent),
-    cv.Required("uart_kbd"): cv.use_id(uart.UARTComponent),
-}).extend(cv.COMPONENT_SCHEMA)
+
+def validate_uart_ids(config):
+    if str(config["uart_spa"]) == str(config["uart_kbd"]):
+        raise cv.Invalid(
+            "The controller and panel must use separate UART buses", path=["uart_kbd"]
+        )
+    return config
+
+
+CONFIG_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.declare_id(MSPAUartComponent),
+            cv.Required("uart_spa"): cv.use_id(uart.UARTComponent),
+            cv.Required("uart_kbd"): cv.use_id(uart.UARTComponent),
+        }
+    ).extend(cv.COMPONENT_SCHEMA),
+    validate_uart_ids,
+)
+
 
 async def to_code(config):
     spa = await cg.get_variable(config["uart_spa"])

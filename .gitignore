@@ -1,10 +1,8 @@
-# ESPHome
+# ESPHome and local credentials
 .esphome/
 *.yaml.bak
-
-# Secrets (ne jamais committer)
-esphome/secrets.yaml
-**/secrets.yaml
+secrets.yaml
+.env
 
 # Build / IDE
 .pio/
@@ -13,11 +11,10 @@ esphome/secrets.yaml
 __pycache__/
 *.local
 
-
 # OS
 .DS_Store
 Thumbs.db
 
-# Logs / captures (optionnel)
+# Diagnostic captures
 *.log
 serial_capture_*.txt

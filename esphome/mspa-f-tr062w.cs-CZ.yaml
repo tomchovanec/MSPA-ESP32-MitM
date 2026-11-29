@@ -1,0 +1,256 @@
+# MSpa Tribeca F-TR062W s původním panelem a mostem ESP32-WROOM-32U.
+# Před spuštěním vířivky projděte návod k zapojení a ověřte funkci panelu.
+# Zkopírujte esphome/secrets.yaml.example do složky ESPHome jako secrets.yaml.
+
+substitutions:
+  # Nastavte DEBUG pro záznam rámců jednotky a panelu v logu ESPHome.
+  mspa_log_level: INFO
+
+esphome:
+  name: mspa-esp32
+  friendly_name: MSpa Tribeca
+  min_version: 2026.11.0
+  # Propojí entity ESPHome před zahájením zpracování UART rámců.
+  on_boot:
+    priority: 800
+    then:
+      - lambda: |-
+          id(mspa_logic)->set_temp_sensor(id(water_temperature));
+          id(mspa_logic)->set_setpoint_sensor(id(target_temperature));
+          id(mspa_logic)->set_filter_alert_sensor(id(filter_alert));
+          id(mspa_logic)->set_water_circuit_status_sensor(id(water_circuit_status));
+          id(mspa_logic)->set_filtration_requested_sensor(id(filtration_requested));
+          id(mspa_logic)->set_flow_fault_sensor(id(flow_fault));
+          id(mspa_logic)->set_temperature_fault_sensor(id(temperature_fault));
+          id(mspa_logic)->set_f_switch(id(filtration));
+          id(mspa_logic)->set_h_switch(id(heating));
+          id(mspa_logic)->set_u_switch(id(uvc));
+          id(mspa_logic)->set_b_select(id(bubbles));
+          id(mspa_logic)->set_lock(false);
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+# Použije komponentu UART vydanou s těmito konfiguračními soubory.
+external_components:
+  - source:
+      type: git
+      url: https://github.com/tomchovanec/MSPA-ESP32-MitM.git
+      ref: v0.1.0
+      path: esphome/components
+    components: [mspa_uart]
+
+mspa_uart:
+  id: mspa_logic
+  uart_spa: uart_spa
+  uart_kbd: uart_panel
+
+logger:
+  level: ${mspa_log_level}
+
+api:
+  encryption:
+    key: !secret encryption_key
+  reboot_timeout: 0s
+  actions:
+    # Pro ověření diagnostiky F1 přehraje rámce průtoku v paměti.
+    - action: f1_replay_sample
+      variables:
+        request_filter: bool
+        circuit_status: int
+      then:
+        - lambda: id(mspa_logic)->replay_flow_sample(request_filter, circuit_status);
+    - action: f1_replay_stop
+      then:
+        - lambda: id(mspa_logic)->stop_flow_replay();
+    # Test panelu vyžaduje fyzicky odpojenou řídicí jednotku.
+    - action: bench_panel_uart
+      variables:
+        frame: int[]
+      then:
+        - lambda: id(mspa_logic)->write_panel_test_frame(frame);
+    - action: bench_panel_stop
+      then:
+        - lambda: id(mspa_logic)->stop_panel_test();
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none
+  # Při výpadku Wi-Fi nebo Home Assistantu most dál obsluhuje panel.
+  reboot_timeout: 0s
+  ap:
+    ssid: mspa-esp32-hotspot
+    password: !secret fallback_ap_password
+
+captive_portal:
+
+web_server:
+  port: 80
+  auth:
+    username: !secret web_username
+    password: !secret web_password
+
+uart:
+  - id: uart_spa
+    rx_pin: GPIO16
+    tx_pin: GPIO17
+    baud_rate: 9600
+    rx_buffer_size: 1024
+    # RX přijímá z řídicí jednotky. TX jí předává povely panelu a ESPHome.
+    debug:
+      direction: BOTH
+      debug_prefix: "[CONTROLLER] "
+      after: &uart_batch
+        timeout: 15ms
+        bytes: 32
+      # Každý port čísluje bloky dat, aby v záznamu šly najít mezery.
+      sequence: &uart_trace
+        - lambda: |-
+            static uint32_t sequence = 0;
+            char hex[32 * 3];
+            format_hex_pretty_to(hex, bytes);
+            ESP_LOGD("uart_debug", "%s%s %s seq=%lu uptime=%lu ms",
+                     debug_prefix.c_str(),
+                     direction == uart::UART_DIRECTION_RX ? "<<<" : ">>>", hex,
+                     static_cast<unsigned long>(++sequence),
+                     static_cast<unsigned long>(millis()));
+  - id: uart_panel
+    rx_pin: GPIO14
+    tx_pin: GPIO13
+    baud_rate: 9600
+    rx_buffer_size: 1024
+    # RX přijímá z původního panelu. TX mu předává zprávy řídicí jednotky.
+    debug:
+      direction: BOTH
+      debug_prefix: "[PANEL] "
+      after: *uart_batch
+      sequence: *uart_trace
+
+sensor:
+  - platform: template
+    name: Teplota vody
+    id: water_temperature
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: °C
+    update_interval: never
+
+  - platform: template
+    name: Stav vodního okruhu (0x08)
+    id: water_circuit_status
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: never
+
+text_sensor:
+  - platform: template
+    name: Stav komunikace UART
+    id: controller_uart_status
+    entity_category: diagnostic
+    update_interval: 1s
+    lambda: |-
+      const auto status = id(mspa_logic)->controller_uart_status();
+      if (id(controller_uart_status).has_state() && id(controller_uart_status).get_raw_state() == status)
+        return {};
+      return status;
+    filters:
+      - substitute:
+          - "Receiving temperature -> Přijímá teplotu"
+          - "Waiting for temperature -> Čeká na teplotu"
+          - "Temperature frames missing -> Chybí teplotní rámce"
+          - "No valid controller frames -> Žádné platné rámce řídicí jednotky"
+
+binary_sensor:
+  - platform: template
+    name: Upozornění na filtr
+    id: filter_alert
+    device_class: problem
+
+  - platform: template
+    name: F1 Porucha průtoku (odvozená)
+    id: flow_fault
+    device_class: problem
+    entity_category: diagnostic
+
+  - platform: template
+    name: F0 Porucha teploty (odvozená)
+    id: temperature_fault
+    device_class: problem
+    entity_category: diagnostic
+
+  - platform: template
+    name: Požadavek na filtraci
+    id: filtration_requested
+    entity_category: diagnostic
+    icon: mdi:water-pump
+
+# Přepínače čekají na zpětnou vazbu z UART a při startu neposílají povely.
+switch:
+  - platform: template
+    name: Filtrace
+    id: filtration
+    icon: mdi:filter-variant
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: id(mspa_logic)->control_filtration(true);
+    turn_off_action:
+      - lambda: id(mspa_logic)->control_filtration(false);
+
+  - platform: template
+    name: Ohřev
+    id: heating
+    icon: mdi:fire
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: id(mspa_logic)->control_heating(true);
+    turn_off_action:
+      - lambda: id(mspa_logic)->control_heating(false);
+
+  - platform: template
+    name: UV-C
+    id: uvc
+    icon: mdi:lightbulb-uv
+    optimistic: false
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: id(mspa_logic)->control_uvc(true);
+    turn_off_action:
+      - lambda: id(mspa_logic)->control_uvc(false);
+
+select:
+  - platform: template
+    name: Bubliny
+    id: bubbles
+    icon: mdi:chart-bubble
+    # Index volby odpovídá hodnotě UART. Nula znamená vypnuto, 1 až 3 úroveň.
+    options: ["Vypnuto", "Úroveň 1", "Úroveň 2", "Úroveň 3"]
+    optimistic: false
+    set_action:
+      - lambda: |-
+          const auto level = id(bubbles).index_of(x);
+          if (level.has_value())
+            id(mspa_logic)->control_bubbles(static_cast<uint8_t>(*level));
+
+number:
+  - platform: template
+    name: Požadovaná teplota
+    id: target_temperature
+    icon: mdi:thermometer
+    unit_of_measurement: °C
+    mode: box
+    min_value: 20
+    max_value: 40
+    # Hodnota na UART je dvojnásobek teploty (0x4B = 37,5 °C).
+    step: 0.5
+    optimistic: false
+    set_action:
+      - lambda: id(mspa_logic)->control_setpoint(x);
