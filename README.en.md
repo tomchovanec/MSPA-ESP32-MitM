@@ -1,6 +1,6 @@
 # MSpa Tribeca F-TR062W · ESPHome bridge for the original panel
 
-[Česky](README.md) · [Documentation](docs/INDEX.md)
+[Česky](README.md) · [Documentation](docs/INDEX.md) · [UART protocol](docs/protocol.en.md)
 
 An ESP32-WROOM-32U connects the original keypad to the **MSpa Tribeca F-TR062W** control unit over UART. It exposes controls and diagnostics to Home Assistant on the local network and runs without an MSpa account or cloud service. The wiring guide is based on the `M22W(T)-DB(WIFI) Rev2.0` keypad PCB.
 

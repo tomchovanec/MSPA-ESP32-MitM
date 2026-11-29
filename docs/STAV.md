@@ -1,63 +1,22 @@
-# Protokol UART / UART protocol
+# Záznamy z ověřování / Validation record
 
-Měření odpovídají MSpa Tribeca F-TR062W s panelem M22W(T)-DB(WIFI) Rev2.0. ESP32-WROOM-32U používá dvě linky 9600 baudů, 8N1.
+[Podrobný protokol UART](protocol.cs-CZ.md) · [Detailed UART reference](protocol.en.md) · [Zapojení / Wiring](wiring/README.md) · [Dokumentace / Documentation](INDEX.md)
 
-Measurements apply to the MSpa Tribeca F-TR062W with the M22W(T)-DB(WIFI) Rev2.0 panel. The ESP32-WROOM-32U bridge uses two 9600 baud, 8N1 UARTs.
+Zkoušená sestava používá MSpa Tribeca F-TR062W, panel `M22W(T)-DB(WIFI) Rev2.0` a ESP32-WROOM-32U. Měření reálné jednotky a testy izolovaného panelu mají samostatný rozsah ověření.
 
-| Port | RX ESP32 | TX ESP32 |
+The tested setup uses the MSpa Tribeca F-TR062W, the `M22W(T)-DB(WIFI) Rev2.0` keypad and an ESP32-WROOM-32U. Each result below states whether the control box was connected or simulated.
+
+| Zkouška / Test | Česky | English |
 | --- | --- | --- |
-| Řídicí jednotka / Control box | GPIO16 | GPIO17 |
-| Původní panel / Original panel | GPIO14 | GPIO13 |
+| Přenos teploty / Temperature | Pasivní záznam zeleného vodiče obsahoval `A5 06 2C D7` a panel ukazoval 22,0 °C. Při připojené jednotce byl medián intervalů zpráv `06` a `08` 1 019 ms. | The passive capture on the green wire contained `A5 06 2C D7` while the panel showed 22.0 °C. The median interval for `06` and `08` in the connected capture was 1,019 ms. |
+| Ovládání panelu / Keypad requests | Zachyceny úrovně bublin 0–3 a cílové teploty 37,5 a 40,0 °C. Rámce filtrace a UV-C přenášely `00` i `01`. Propis cílové teploty z HA na fyzický displej a samostatné spuštění UV-C z HA čekají na ověření. | Captures show bubble levels 0–3, target temperatures of 37.5 and 40.0 °C, and `00`/`01` requests for filtration and UV-C. Physical display updates for HA setpoints and standalone UV-C commands from HA remain unverified. |
+| Start panelu / Keypad startup | Izolovaný panel zobrazil 20,0 °C po zopakování žádostí `11` a `10` a pravidelných odpovědích `06` a `08`. Další teplotní rámec změnil zobrazení na 26,0 °C. Při zadržené odpovědi `10` o ni panel jednou požádal a čtyřikrát vyslal `09`. | Echoing `11` and `10` and streaming `06`/`08` brought the isolated panel to 20.0 °C. A later temperature value changed the display to 26.0 °C. With the `10` reply withheld, the panel requested it once and sent `09` four times. |
+| F0 | Simulovaných 50,0 °C zobrazilo teplotu, 50,5 °C vyvolalo F0 a 20,0 °C stav vymazalo. Ověřeno na displeji, v ESPHome a v HA. | The isolated panel showed 50.0 °C, raised F0 at 50.5 °C and cleared it at 20.0 °C. Verified on the display, in ESPHome and in HA. |
+| F1 | Po stisku FILTER a opakovaném `08=00` panel zobrazil F1 přibližně za pět sekund. S `08=03` panel zůstal v režimu filtrace. Odvozená F1 byla ověřena i v ESPHome a HA. | After pressing FILTER with repeated `08=00`, the isolated panel showed F1 after about five seconds. Simulated `08=03` kept it in filtration mode. The inferred diagnostic was verified in ESPHome and HA. |
+| Výpadek UART / UART outage | Vynechání teploty i všech odpovědí vedlo k `---` a žádosti `A5 09 00 AE`. ESPHome obě příčiny odlišilo. V HA byl potvrzen stav úplného výpadku. Při studeném startu s odpojenou jednotkou panel ukázal `---` a první záznam po Wi-Fi přišel po zhruba 32 s. | Both stopping temperature reports and stopping all replies produced `---` and a keypad `A5 09 00 AE` request. ESPHome distinguished the two outages and the full-outage state was confirmed in HA. A disconnected cold-start test showed `---`. The first Wi-Fi log arrived at about 32 seconds of uptime. |
+| Ozon / Ozone | V dřívější zkoušce bez potvrzení průtoku zůstával `0E=00`. Po požadavku filtrace a simulované odpovědi `08=03` panel při zapnutí O₃ opakovaně vyslal `A5 0E 01 B4`. Po vypnutí zhasla i ikona filtrace. Následující záznam obsahoval `0E=00` a `02=00`. Hodnota UV-C `15` zůstala `00`. | An earlier run without flow confirmation showed only `0E=00`. After requesting filtration and simulating `08=03`, the isolated keypad repeatedly sent `A5 0E 01 B4` while O₃ was on. Turning it off also extinguished the filtration icon. The next capture showed `0E=00` and `02=00`. UV-C request `15` stayed `00`. |
+| Časovač / Timer | Po změně na 1 h se displej vrátil na 20,0 °C a ikona budíku blikala. Podržení TIMER ji zhaslo. Během zkoušky odešlo 103 teplotních rámců s největší mezerou 1,07 s. V tomto ani v dřívějším záznamu nastavení na 5 h se neobjevil povel s počtem hodin. | After setting one hour, the display returned to 20.0 °C and the clock icon flashed. Holding TIMER cleared the icon. The test sent 103 temperature frames with a maximum gap of 1.07 s. This run and the earlier five-hour capture contained no identified hour-setting command. |
 
-Použijte převodník úrovní podle návodu k zapojení. Follow the wiring guide for the level shifter. [Česky](wiring/README.md) · [English](wiring/README.en.md)
+Fyzické spuštění ozonu na příkaz z HA a reakce na vypršení časovače nejsou součástí těchto zkoušek. Významy `888` a `EEP` v UART zůstávají neověřené. [Chyby a hranice ověření](protocol.cs-CZ.md#odvozené-chyby-a-časovač)
 
-## Rámce / Frames
-
-Běžný rámec má čtyři bajty: `A5 ID HODNOTA SOUČET`. Kontrolní součet je součet všech předchozích bajtů modulo 256. V tabulce jsou hexadecimální hodnoty. Most přeposílá bajty jednotky na panel a ve směru k jednotce propouští rozpoznané platné rámce.
-
-A typical frame is four bytes, `A5 ID VALUE CHECKSUM`. The checksum is the sum of the preceding bytes modulo 256. Values in the table are hexadecimal. The bridge forwards control-box bytes to the panel and forwards recognized valid frames to the control box.
-
-| ID | Směr / Direction | Pozorování a použití | Observation and use |
-| --- | --- | --- | --- |
-| `01` | Panel → jednotka / control box | Požadavek ohřevu. Vlastní záznam obsahuje `00`; zapnutí `01` je doloženo na jiné Tribece. | Heating request. Local captures show `00`; `01` was observed on another Tribeca. |
-| `02` | Panel → jednotka / control box | Požadavek filtrace. `A5:02:01:A8` zapíná, `A5:02:00:A7` vypíná. | Filtration request. `A5:02:01:A8` starts filtration and `A5:02:00:A7` stops it. |
-| `03` | Panel → jednotka / control box | Bubliny. `00` vypnuto, `01`–`03` jsou úrovně 1–3. | Bubbles. `00` is off, `01`–`03` select levels 1–3. |
-| `04` | Panel → jednotka / control box | Požadovaná teplota. `A5:04:4B:F4` je 37,5 °C. | Target temperature. `A5:04:4B:F4` is 37.5 °C. |
-| `06` | Jednotka / Control box → panel | Teplota vody. Hodnota dělená dvěma dává °C. `A5:06:2C:D7` je 22 °C. | Water temperature. Divide the value by two for °C. `A5:06:2C:D7` is 22 °C. |
-| `08` | Jednotka / Control box → panel | Stav vodního okruhu. `00` chod nepotvrzuje a běžně přichází i v klidu. `03` potvrdil průtok v testu panelu. | Water-circuit status. `00` does not confirm flow and also occurs at idle. `03` confirmed flow in the panel test. |
-| `09` | Panel → jednotka / control box | `A5:09:00:AE` se objevil při výpadku teploty i všech odpovědí. Přesný význam je neověřený. | `A5:09:00:AE` appeared during both missing-temperature and total outages. Its exact meaning is unverified. |
-| `0B` | Oba směry / Both | Zachycena výměna `A5:0B:00:B0`. Při změně časovače na 1 h ani při dřívějším testu s 5 h jsme nezachytili povel s počtem hodin. | `A5:0B:00:B0` was observed in both directions. Neither the one-hour nor the earlier five-hour timer test showed a command carrying the number of hours. |
-| `0D` | Panel → jednotka / control box | Opakovaný dotaz `A5:0D:00:B2` také v klidu. | Periodic `A5:0D:00:B2` request, including at idle. |
-| `0E` | Panel → jednotka / control box | Ozon. Při simulovaném potvrzení průtoku panel po zapnutí O₃ opakovaně vyslal `A5:0E:01:B4`. Po vypnutí se vrátil `A5:0E:00:B3`. | Ozone. With simulated flow confirmation, the keypad repeatedly sent `A5:0E:01:B4` after turning O₃ on. After turning it off, `A5:0E:00:B3` returned. |
-| `10`, `11` | Oba směry / Both | Při startu izolovaného panelu se osvědčilo potvrdit `A5:11:00:B6` a `A5:10:00:B5` zopakováním rámce. | Echoing `A5:11:00:B6` and `A5:10:00:B5` worked when starting the isolated panel. |
-| `12` | Jednotka / Control box → panel | `A5:12:01:B8` se objevil při všech třech úrovních bublinek. | `A5:12:01:B8` appeared at all three bubble levels. |
-| `15` | Panel → jednotka / control box | UV-C. Zachyceno `A5:15:01:BB` a `A5:15:00:BA`. | UV-C. Captures include `A5:15:01:BB` and `A5:15:00:BA`. |
-
-Komponenta zachovává podporu zděděných rámců `1A` a `1B`. Vlastní záznam F-TR062W je zatím nepotvrdil. `1A` se používá pro zpětnou vazbu přepínačů a `1B` je pětibajtový rámec pro úroveň bublinek a žádanou teplotu.
-
-The component retains support for the inherited `1A` and `1B` feedback messages. The local F-TR062W captures have not confirmed them. The component uses `1A` for switch feedback and the five-byte `1B` frame for bubble level and target-temperature feedback.
-
-## Diagnostika / Diagnostics
-
-| Stav / State | Výsledek zkoušky | Test result |
-| --- | --- | --- |
-| `F0` | Panel ukázal 50,0 °C při `0x06=0x64`, F0 při `0x65` a 20,0 °C po obnově. Ověřeno i v Home Assistantu. Záporné teploty a závada čidla po UART zůstávají neověřené. | The panel displayed 50.0 °C for `0x06=0x64`, F0 for `0x65` and 20.0 °C after recovery. Home Assistant showed F0. Sub-zero temperatures and sensor-failure encoding remain unverified. |
-| `F1` | Po stisku FILTER a pravidelném `0x08=00` zobrazil panel F1 asi za pět sekund. S `0x08=03` zůstal v režimu filtrace. Zkouška F1 prošla v ESPHome i Home Assistantu. | After pressing FILTER, repeated `0x08=00` led to F1 after about five seconds. With `0x08=03` the panel remained in filtration mode. The F1 diagnostic was verified in ESPHome and Home Assistant. |
-| `---` | Panel zobrazil pomlčky jak při vynechání samotného `0x06`, tak při výpadku všech odpovědí. Entita stavu UART oddělí oba případy podle platných rámců. Při úplném výpadku byl stav potvrzen v HA. | The panel displayed dashes both when only `0x06` was omitted and when all replies stopped. The UART status entity distinguishes the two cases using valid frames. The full-outage state was confirmed in Home Assistant. |
-
-F1 používá pětisekundové okno souvislých rámců `0x08=00` od požadavku filtrace. Při mezeře delší než 2,5 sekundy začne nové okno. Aktivní F1 se vynuluje potvrzením `03` nebo restartem. Stav komunikace používá vlastní pětisekundový limit ESPHome. Význam `888` a `EEP` na UART zůstává neověřený.
-
-F1 uses a five-second window of consecutive `0x08=00` reports after a filtration request. A gap longer than 2.5 seconds starts a new window. A confirmed `03` or a restart clears a latched F1. UART status uses its own five-second ESPHome timeout. The UART conditions for `888` and `EEP` remain unverified.
-
-## Hranice ověření / Verification scope
-
-- Home Assistant ukazuje požadavek pro bubliny a cílovou teplotu. Propis žádané teploty z HA na původní displej čeká na ověření. Samostatný povel UV-C z HA vyžaduje zkoušku se zapojenou jednotkou a běžným provozem s vodou.
-- Home Assistant shows the requested value for bubbles and target temperature. HA-to-panel target-temperature display sync and standalone UV-C activation from HA still need verification with the connected spa under normal operation with water.
-- V dřívější zkoušce bez potvrzení průtoku zůstal ozonový povel `0E` na `00`. V izolované zkoušce jsme nechali nejdřív zapnout filtraci a potom simulovali `0x08=03`. Po zapnutí O₃ se `0E` změnil na `01`, zatímco `15` zůstal `00`. Po vypnutí O₃ zhasla i ikona filtrace a následující záznam obsahoval `0E=00` a `02=00`. Fyzická jednotka byla odpojená, takže její reakci na povel z HA tento test neověřuje.
-- In the earlier run without flow confirmation, ozone request `0E` stayed at `00`. In the isolated run, we first turned on filtration and simulated `0x08=03`. Turning on O₃ changed `0E` to `01` while `15` stayed at `00`. Turning off O₃ also extinguished the filtration icon. The next capture contained `0E=00` and `02=00`. The physical control box was disconnected, so this test does not verify how it responds to a Home Assistant command.
-- Při souvislé simulaci se po nastavení TIMER na 1 h displej asi za tři sekundy vrátil na 20,0 °C a ikona budíku blikala. Po podržení TIMER ikona zhasla a teplota zůstala. ESP32 zaznamenalo 103 odeslaných teplotních rámců s největší mezerou 1,07 s. Při nastavení a zrušení se v záznamu objevovaly jen běžné obslužné rámce panelu. Povel nesoucí počet hodin a chování při vypršení časovače zůstávají neověřené.
-- With continuous simulated telemetry, setting TIMER to one hour returned the display to 20.0 °C after about three seconds and the clock icon flashed. Holding TIMER extinguished the clock icon and kept the temperature visible. The ESP32 logged 103 outgoing temperature frames with a maximum gap of 1.07 s. The capture during setting and cancellation contained only normal keypad requests. The command carrying the delay and behaviour at timer expiry remain unverified.
-- Pro diagnostiku nastavte `mspa_log_level: DEBUG`. Značky `<<<` a `>>>` odpovídají příjmu a vysílání ESP32 na uvedeném portu. `seq` čísluje bloky na portu a `uptime` udává čas ESP32 v milisekundách.
-- For diagnostics, set `mspa_log_level: DEBUG`. `<<<` and `>>>` denote receive and transmit at the ESP32 on the stated port. `seq` numbers log chunks per port and `uptime` gives ESP32 time in milliseconds.
-
-[Diagnostické postupy / Diagnostic procedures](INDEX.md) · [Návod výrobce / Manufacturer manual](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16) · [Původní projekt / Upstream project](https://github.com/EtienneESP32/MSPA-ESP32-EEDOMUS) · [Srovnávací záznam Aurora / Aurora comparison trace](https://github.com/johannesc/mspa-wifi#power-on-sequence)
+Physical ozone activation by an HA command and behaviour at timer expiry lie outside these tests. UART conditions for `888` and `EEP` remain unverified. [Diagnostic evidence and limits](protocol.en.md#startup-and-diagnostics)

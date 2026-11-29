@@ -1,6 +1,6 @@
 # MSpa Tribeca F-TR062W · ESPHome pro původní panel
 
-[English](README.en.md) · [Dokumentace](docs/INDEX.md)
+[English](README.en.md) · [Dokumentace](docs/INDEX.md) · [Protokol UART](docs/protocol.cs-CZ.md)
 
 ESP32-WROOM-32U propojuje původní ovládací panel a řídicí jednotku vířivky **MSpa Tribeca F-TR062W**. Zpřístupňuje ovládání a diagnostiku v Home Assistantu přes místní síť. Funguje bez účtu a cloudu MSpa. Návod vychází z panelu `M22W(T)-DB(WIFI) Rev2.0`.
 

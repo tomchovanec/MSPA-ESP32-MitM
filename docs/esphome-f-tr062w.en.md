@@ -1,6 +1,6 @@
 # MSpa Tribeca F-TR062W in ESPHome
 
-[Česky](esphome-f-tr062w.cs-CZ.md) · [Overview](../README.en.md) · [Wiring and pin assignments](wiring/README.en.md)
+[Česky](esphome-f-tr062w.cs-CZ.md) · [Overview](../README.en.md) · [Wiring and pin assignments](wiring/README.en.md) · [UART protocol](protocol.en.md)
 
 ## Install
 
