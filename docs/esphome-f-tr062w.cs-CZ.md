@@ -26,7 +26,9 @@ Cílovou teplotu lze nastavit od 20 do 40 °C v krocích po 0,5 °C. Bubliny maj
 | F1 | Před potvrzením průtoku sleduje po požadavku filtrace souvislé `0x08=00` alespoň pět sekund. Potvrzení `0x08=03` nebo restart ESP32 stav vymaže. |
 | Stav UART řídicí jednotky | Prvních pět sekund čeká na platnou teplotu. Pak odlišuje příjem `0x06`, chybějící teplotní rámce a výpadek všech platných rámců `A5`. |
 
-Panel při ztrátě samotné teploty i při úplném přerušení odpovědí zobrazil `---`. Pět sekund je časový limit diagnostiky ESPHome. Ozon, časovač a samostatné signály `888` a `EEP` čekají na potvrzení. [Tabulka chyb výrobce, strana 16](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16) · [Záznamy z ověřování](STAV.md)
+Panel při ztrátě samotné teploty i při úplném přerušení odpovědí zobrazil `---`. Pět sekund je časový limit diagnostiky ESPHome. Samostatné signály `888` a `EEP` čekají na potvrzení. [Tabulka chyb výrobce, strana 16](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16)
+
+Ozon a časovač se v této konfiguraci ovládají z původního panelu. Při simulovaném průtoku jsme zachytili povely panelu `0x0E` pro ozon. Nastavení TIMER na 1 h rozsvítilo ikonu budíku. V záznamu zatím nemáme povel s počtem hodin. [Záznamy z ověřování](STAV.md)
 
 ## Zkoušky s odpojenou jednotkou
 

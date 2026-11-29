@@ -4,7 +4,7 @@
 
 ESP32-WROOM-32U propojuje původní ovládací panel a řídicí jednotku vířivky **MSpa Tribeca F-TR062W**. Zpřístupňuje ovládání a diagnostiku v Home Assistantu přes místní síť. Funguje bez účtu a cloudu MSpa. Návod vychází z panelu `M22W(T)-DB(WIFI) Rev2.0`.
 
-**Stav projektu · Ve vývoji.** Na tomto panelu byl ověřen přenos teploty, nastavení cílové teploty a povely pro bubliny. Diagnostiku F0, F1 a výpadků UART jsme ověřili s odpojenou řídicí jednotkou, včetně zobrazení v Home Assistantu. Zpětná vazba fyzického chodu filtrace, ohřevu a UV-C závisí na stavových rámcích jednotky. Ozon a časovač čekají na ověření protokolu. [Záznamy z ověřování](docs/STAV.md)
+**Stav projektu · Ve vývoji.** Na tomto panelu byl ověřen přenos teploty, nastavení cílové teploty a povely pro bubliny. Diagnostiku F0, F1 a výpadků UART jsme ověřili s odpojenou řídicí jednotkou, včetně zobrazení v Home Assistantu. Zpětná vazba fyzického chodu filtrace, ohřevu a UV-C závisí na stavových rámcích jednotky. U ozonu jsme zachytili povely panelu `0x0E`. Fyzická reakce řídicí jednotky na povel z Home Assistantu a protokol časovače zůstávají neověřené. [Záznamy z ověřování](docs/STAV.md)
 
 ## Instalace
 

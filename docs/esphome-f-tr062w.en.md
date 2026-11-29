@@ -26,7 +26,9 @@ The target temperature ranges from 20 to 40 °C in 0.5 °C steps. Bubbles have t
 | F1 Flow Fault (Inferred) | After filtration is requested, looks for a continuous sequence of `0x08=00` for at least five seconds before flow confirmation. A valid `0x08=03` or an ESP32 restart clears the fault. |
 | Controller UART Status | Waits up to five seconds for the first valid temperature report. It then distinguishes receiving `0x06`, missing temperature frames and no valid `A5` frames. |
 
-The keypad displayed `---` both when temperature frames stopped and when all replies stopped. The five-second timeout is the ESPHome diagnostic threshold. Ozone, the local timer and separate signals for `888` and `EEP` still need verification. [Manufacturer error chart, page 16](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16) · [Test results](STAV.md)
+The keypad displayed `---` both when temperature frames stopped and when all replies stopped. The five-second timeout is the ESPHome diagnostic threshold. Separate signals for `888` and `EEP` still need verification. [Manufacturer error chart, page 16](https://the-mspa.com/wp-content/uploads/2023/03/E0502574-2023-TRIBECA-MANUAL-EN.pdf#page=16)
+
+This configuration leaves ozone and timer control on the original keypad. We captured the keypad's `0x0E` ozone requests with simulated flow. Setting TIMER to one hour lit the clock icon. A command carrying the number of hours remains unverified. [Test results](STAV.md)
 
 ## Test with the control unit disconnected
 

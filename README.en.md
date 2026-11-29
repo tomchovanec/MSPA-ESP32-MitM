@@ -4,7 +4,7 @@
 
 An ESP32-WROOM-32U connects the original keypad to the **MSpa Tribeca F-TR062W** control unit over UART. It exposes controls and diagnostics to Home Assistant on the local network and runs without an MSpa account or cloud service. The wiring guide is based on the `M22W(T)-DB(WIFI) Rev2.0` keypad PCB.
 
-**Project status · In development.** Water-temperature reporting, target-temperature requests and bubble commands have been observed on this keypad. F0, F1 and UART outage diagnostics were tested with the original control unit disconnected and verified in Home Assistant. Feedback for the physical operation of filtration, heating and UV-C depends on controller status frames. Ozone and the timer still need protocol verification. [Validation notes in Czech](docs/STAV.md)
+**Project status · In development.** Water-temperature reporting, target-temperature requests and bubble commands have been observed on this keypad. F0, F1 and UART outage diagnostics were tested with the original control unit disconnected and verified in Home Assistant. Feedback for the physical operation of filtration, heating and UV-C depends on controller status frames. The keypad's `0x0E` ozone requests have been captured. The control box's physical response to an ozone command from Home Assistant and the timer protocol remain unverified. [Validation notes](docs/STAV.md)
 
 ## Install
 
